@@ -1,1 +1,0 @@
-# Hackathon-in-AAU-Infineon-Challenge---Smart-Campus-Room-Assistant

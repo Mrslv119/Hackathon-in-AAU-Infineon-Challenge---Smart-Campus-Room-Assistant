@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "callers": [
+    {
+      "id": "u-alice",
+      "name": "Alice Student",
+      "email": "alice@campus.example",
+      "role": "student",
+      "matrikelnummer": "1234567"
+    },
+    {
+      "id": "u-bob",
+      "name": "Bob Student",
+      "email": "bob@campus.example",
+      "role": "student",
+      "matrikelnummer": "2345678"
+    },
+    {
+      "id": "u-carol",
+      "name": "Carol Staff",
+      "email": "carol@campus.example",
+      "role": "staff",
+      "matrikelnummer": null
+    },
+    {
+      "id": "u-dave",
+      "name": "Dave Staff",
+      "email": "dave@campus.example",
+      "role": "staff",
+      "matrikelnummer": null
+    }
+  ],
+  "resources": [
+    {
+      "type": "room",
+      "id": "A-101",
+      "name": "A-101",
+      "staffMembers": [
+        "u-carol"
+      ],
+      "inService": true,
+      "numberOfSeats": 24
+    },
+    {
+      "type": "room",
+      "id": "B-204",
+      "name": "B-204",
+      "staffMembers": [
+        "u-carol"
+      ],
+      "inService": true,
+      "numberOfSeats": 30
+    },
+    {
+      "type": "room",
+      "id": "C-105",
+      "name": "C-105",
+      "staffMembers": [
+        "u-carol"
+      ],
+      "inService": true,
+      "numberOfSeats": 40
+    },
+    {
+      "type": "room",
+      "id": "D-310",
+      "name": "D-310",
+      "staffMembers": [
+        "u-dave"
+      ],
+      "inService": true,
+      "numberOfSeats": 18
+    },
+    {
+      "type": "room",
+      "id": "E-212",
+      "name": "E-212",
+      "staffMembers": [
+        "u-dave"
+      ],
+      "inService": true,
+      "numberOfSeats": 28
+    },
+    {
+      "type": "room",
+      "id": "F-103",
+      "name": "F-103",
+      "staffMembers": [
+        "u-dave"
+      ],
+      "inService": true,
+      "numberOfSeats": 50
+    },
+    {
+      "type": "equipment",
+      "id": "EQ-PROJ-01",
+      "name": "Mobile projector",
+      "staffMembers": [
+        "u-dave"
+      ],
+      "inService": true,
+      "inventoryNumber": "INV-0001"
+    }
+  ],
+  "reservations": [],
+  "lostItems": [
+    {
+      "id": "LOST-mx1crikt3de8b",
+      "name": "Found in C-105",
+      "founderId": "u-alice",
+      "staffMembers": [
+        "u-carol"
+      ],
+      "receiverId": null,
+      "whereWasFound": "C-105",
+      "dateOfFound": "2026-11-28",
+      "timeOfFound": "10:43",
+      "dateOfReturn": null,
+      "correspondingRequestId": null,
+      "status": "Lost",
+      "description": "Phone was found on the desk",
+      "createdAt": 1795927332557
+    }
+  ],
+  "lostItemRequests": [
+    {
+      "id": "REQ-mx1com8e1f01b",
+      "name": "Lost in D-310",
+      "requesterId": "u-alice",
+      "whereWasLost": "D-310",
+      "dateOfLoss": "2026-11-29",
+      "timeOfLoss": "14:42",
+      "description": "Phone left at the desk",
+      "lostItemId": null,
+      "createdAt": 1795927197326,
+      "status": "cancelled",
+      "dismissed": true
+    },
+    {
+      "id": "REQ-mx1cqgfc27684",
+      "name": "Lost in C-105",
+      "requesterId": "u-alice",
+      "whereWasLost": "C-105",
+      "dateOfLoss": "2026-11-27",
+      "timeOfLoss": "10:41",
+      "description": "Phone left on the desk",
+      "lostItemId": null,
+      "createdAt": 1795927283112,
+      "status": "cancelled",
+      "dismissed": true
+    }
+  ],
+  "boards": [
+    {
+      "id": "default",
+      "roomId": "A-101",
+      "epoch": 0,
+      "override": "auto"
+    }
+  ],
+  "counter": 3
+}

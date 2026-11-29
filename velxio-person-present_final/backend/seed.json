@@ -1,0 +1,38 @@
+{
+  "_comment": "Demo data. Accounts stand in for the external campus system; delete data/state.json to start from this file again.",
+  "users": [
+    { "id": "u-alice", "login": "alice", "name": "Alice Student", "email": "alice@campus.example", "role": "student", "matrikelnummer": "1234567", "password": "student123", "nfc": ["NFC-ALICE"] },
+    { "id": "u-bob", "login": "bob", "name": "Bob Student", "email": "bob@campus.example", "role": "student", "matrikelnummer": "2345678", "password": "student123", "nfc": ["NFC-BOB"] },
+    { "id": "u-carol", "login": "carol", "name": "Carol Staff", "email": "carol@campus.example", "role": "staff", "password": "staff123", "nfc": ["NFC-CAROL"] },
+    { "id": "u-dave", "login": "dave", "name": "Dave Staff", "email": "dave@campus.example", "role": "staff", "password": "staff123", "nfc": ["NFC-DAVE"] }
+  ],
+  "rooms": [
+    { "id": "A-101", "capacity": 24, "staff": ["u-carol"] },
+    { "id": "B-204", "capacity": 30, "staff": ["u-carol"] },
+    { "id": "C-105", "capacity": 40, "staff": ["u-carol"] },
+    { "id": "D-310", "capacity": 18, "staff": ["u-dave"] },
+    { "id": "E-212", "capacity": 28, "staff": ["u-dave"] },
+    { "id": "F-103", "capacity": 50, "staff": ["u-dave"] }
+  ],
+  "equipment": [
+    { "id": "EQ-PROJ-01", "name": "Mobile projector", "inventoryNumber": "INV-0001", "staff": ["u-dave"] }
+  ],
+  "boards": { "default": "A-101" },
+  "lostAndFoundRoom": "F-103",
+  "map": {
+    "_comment": "Floor plan of the University Map page, in drawing units: a room is a rectangle (x, y from the top left, w wide, h high). A room missing here is placed automatically below the others.",
+    "width": 640,
+    "height": 300,
+    "corridors": [
+      { "name": "Corridor", "x": 10, "y": 136, "w": 620, "h": 28 }
+    ],
+    "rooms": {
+      "A-101": { "x": 10, "y": 10, "w": 190, "h": 120 },
+      "B-204": { "x": 225, "y": 10, "w": 190, "h": 120 },
+      "C-105": { "x": 440, "y": 10, "w": 190, "h": 120 },
+      "D-310": { "x": 10, "y": 170, "w": 190, "h": 120 },
+      "E-212": { "x": 225, "y": 170, "w": 190, "h": 120 },
+      "F-103": { "x": 440, "y": 170, "w": 190, "h": 120 }
+    }
+  }
+}

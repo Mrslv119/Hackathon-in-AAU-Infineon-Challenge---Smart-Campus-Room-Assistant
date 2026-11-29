@@ -1,0 +1,7778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E84 Booking System</title>
+    <style>
+/* =========================================
+   1. GLOBAL SETTINGS
+========================================= */
+
+/* Source Sans 3 (SIL Open Font License, see fonts/OFL.txt), served by the
+   backend from fonts/. Everything is bold, so only the bold face is needed. */
+
+@font-face {
+    font-family: "Source Sans 3";
+    font-style: normal;
+    font-weight: 700;
+    font-display: block;
+    src: url("fonts/SourceSans3-Bold-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: "Source Sans 3";
+    font-style: normal;
+    font-weight: 700;
+    font-display: block;
+    src: url("fonts/SourceSans3-Bold-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background: white;
+    font-family: "Source Sans 3", Arial, Helvetica, sans-serif;
+}
+
+#frame {
+    position: relative;
+    width: 800px;
+    height: 480px;
+}
+
+/* The RFID reader is a separate device: it stands next to the display, outside
+   of its frame. --scale is set by resizeDisplay() so the device shrinks with
+   the display. */
+
+#kiosk {
+    --scale: 1;
+    display: flex;
+    align-items: flex-start;
+}
+
+#rfidDock {
+    position: relative;
+    flex: none;
+    width: calc(64px * var(--scale));
+    height: calc(480px * var(--scale));
+    margin-left: calc(18px * var(--scale));
+}
+
+#rfidReader {
+    position: absolute;
+    top: calc(180px * var(--scale));
+    left: 0;
+    width: 64px;
+    height: 120px;
+    transform: scale(var(--scale));
+    transform-origin: top left;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: #000;
+    color: #fff;
+    font-size: 18px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    cursor: pointer;
+}
+
+#rfidReader:active:not(:disabled) {
+    background: #222;
+    color: #59CFF2;
+}
+
+#rfidReader:disabled {
+    cursor: wait;
+}
+
+#rfidReader:focus-visible {
+    outline: 3px solid #000;
+    outline-offset: 3px;
+}
+
+#display {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 800px;
+    height: 480px;
+    background: white;
+    border: 1px solid #555;
+    overflow: hidden;
+    transform-origin: top left;
+}
+
+button,
+input,
+textarea {
+    font-family: "Source Sans 3", Arial, Helvetica, sans-serif;
+}
+
+
+/* =========================================
+   2. PAGE NAVIGATION
+========================================= */
+
+.page {
+    position: absolute;
+    inset: 0;
+    background: white;
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform 180ms ease-out;
+}
+
+.page.active {
+    transform: translateX(0);
+    visibility: visible;
+    z-index: 2;
+}
+
+.page.from-right {
+    transform: translateX(100%);
+    visibility: visible;
+    z-index: 3;
+}
+
+.page.from-left {
+    transform: translateX(-100%);
+    visibility: visible;
+    z-index: 3;
+}
+
+.page.exit-left {
+    transform: translateX(-100%);
+    visibility: visible;
+    z-index: 1;
+}
+
+.page.exit-right {
+    transform: translateX(100%);
+    visibility: visible;
+    z-index: 1;
+}
+
+
+/* =========================================
+   3. DATE AND LOGOUT
+========================================= */
+
+.date-time {
+    color: #222;
+    font-size: 15px;
+    white-space: nowrap;
+}
+
+.page-meta {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    z-index: 5;
+}
+
+.logout-button {
+    height: 30px;
+    min-width: 66px;
+    padding: 0 10px;
+    border: 1px solid #555;
+    background: white;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.logout-button:active {
+    background: #e8e8e8;
+}
+
+
+/* =========================================
+   4. LOGIN PAGE
+========================================= */
+
+#loginPage .login-shell {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-rows: 48px minmax(0, 1fr);
+}
+
+#loginPage .login-time-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 15px;
+}
+
+#loginPage .login-content-row {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1fr)
+        48px
+        minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    /* the bottom is 48 px more than the top (the date row), so the form is
+       level with the middle of the display, like the card and the reader */
+    padding: 15px 25px 63px;
+}
+
+/* A longer title than on the other pages */
+
+#loginPage .page-title {
+    width: 320px;
+}
+
+
+/* Login form */
+
+#loginPage .login-left-panel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    padding: 10px 18px 10px 8px;
+}
+
+#loginPage .login-form {
+    width: 100%;
+    max-width: 310px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 30px;
+    margin: 0;
+}
+
+#loginPage .login-form input {
+    display: block;
+    width: 100%;
+    height: 56px;
+    padding: 8px 10px;
+    border: 2px solid #222;
+    border-radius: 0;
+    background: white;
+    color: #222;
+    font-size: 20px;
+}
+
+#loginPage .login-form input::placeholder {
+    color: #222;
+    opacity: 1;
+}
+
+#loginPage .login-button {
+    width: 190px;
+    height: 46px;
+    border: 2px solid #222;
+    background: white;
+    color: #222;
+    font-size: 21px;
+    cursor: pointer;
+}
+
+#loginPage .login-button:active {
+    background: #e8e8e8;
+}
+
+#loginPage .login-button:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+
+#loginPage .login-message {
+    min-height: 16px;
+    width: 100%;
+    text-align: center;
+    color: #a33;
+    font-size: 12px;
+}
+
+
+/* OR divider */
+
+#loginPage .login-or-panel {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+}
+
+#loginPage .or-line {
+    position: absolute;
+    top: 50px;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-left: 2px solid black;
+}
+
+#loginPage .login-or-panel span {
+    position: relative;
+    z-index: 1;
+    padding: 8px 4px;
+    background: white;
+    color: black;
+    font-size: 23px;
+}
+
+
+/* Log in with the RFID card: the picture of the card, and three short arrows
+   from it to the RFID reader, which is a separate device outside the display,
+   level with the middle of the display */
+
+#loginPage .login-right-panel {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#loginPage .rfid-card {
+    width: 200px;
+    height: 160px;
+    flex: none;
+    border: 2px solid #222;
+    background: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+#loginPage .rfid-card svg {
+    display: block;
+    width: 200px;
+    height: 135px;
+    max-width: 90%;
+    max-height: 90%;
+    flex-shrink: 0;
+}
+
+#loginPage .rfid-arrows {
+    width: 120px;
+    height: 24px;
+    flex: none;
+    color: #222;
+}
+
+#loginPage .rfid-arrows svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+
+/* =========================================
+   5. COMMON PAGE HEADER
+========================================= */
+
+.page-title {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 260px;
+    height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #222;
+    font-size: 24px;
+}
+
+.back-button {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 58px;
+    height: 58px;
+    background: white;
+    border: 2px solid #222;
+    font-size: 35px;
+    cursor: pointer;
+}
+
+
+/* =========================================
+   6. MAIN PAGE
+========================================= */
+
+.main-menu {
+    position: absolute;
+    top: 105px;
+    left: 110px;
+    width: 580px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.main-menu button {
+    width: 100%;
+    height: 72px;
+    background: white;
+    border: 2px solid #222;
+    font-size: 25px;
+    cursor: pointer;
+}
+
+.main-menu button:active {
+    background: #e8e8e8;
+}
+
+
+/* =========================================
+   7. UNIVERSITY MAP PAGE
+========================================= */
+
+.university-map-content {
+    position: absolute;
+    top: 70px;
+    left: 14px;
+    right: 14px;
+    bottom: 12px;
+
+    display: grid;
+    grid-template-rows: 48px minmax(0, 1fr);
+    gap: 8px;
+
+    min-width: 0;
+    min-height: 0;
+}
+
+
+/* Search field above the map */
+
+.university-map-search {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    min-width: 0;
+}
+
+.university-map-search label {
+    flex-shrink: 0;
+
+    color: #333;
+    font-size: 14px;
+}
+
+.university-map-search input {
+    width: 280px;
+    max-width: 100%;
+    height: 40px;
+
+    padding: 6px 10px;
+
+    border: 1px solid #888;
+    border-radius: 0;
+
+    background: white;
+
+    font-size: 15px;
+}
+
+
+/* Empty area reserved for the future university map */
+
+.university-map-placeholder {
+    min-width: 0;
+    min-height: 0;
+
+    border: 1px solid #999;
+    background: #f5f5f5;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    color: #888;
+    font-size: 16px;
+    text-align: center;
+}
+
+.university-map-placeholder.has-map {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+
+    padding: 6px;
+
+    background: white;
+
+    color: #222;
+    text-align: left;
+}
+
+.university-map-placeholder .map-message-error {
+    color: #a33;
+}
+
+
+/* The live floor plan on the University Map page */
+
+.map-board {
+    flex: 1;
+
+    min-width: 0;
+    min-height: 0;
+
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.map-board svg {
+    flex: 1 1 0;
+
+    width: 100%;
+    min-height: 0;
+
+    display: block;
+}
+
+.map-corridor {
+    fill: #eceff1;
+    stroke: #b0bec5;
+    stroke-width: 1;
+}
+
+.map-corridor-label {
+    fill: #90a4ae;
+    font-size: 12px;
+    text-anchor: middle;
+}
+
+.map-room rect {
+    stroke: #333;
+    stroke-width: 2;
+}
+
+.map-room text {
+    fill: #111;
+    text-anchor: middle;
+    pointer-events: none;
+}
+
+.map-room-name {
+    font-size: 22px;
+    font-weight: bold;
+}
+
+.map-room-info {
+    font-size: 14px;
+}
+
+.map-room-countdown {
+    font-size: 15px;
+    font-weight: bold;
+}
+
+/* Free: green. Reserved: blue. Ghost: blinks from black to red. */
+
+.map-room.free rect {
+    fill: #a5d6a7;
+}
+
+.map-room.reserved rect {
+    fill: #90caf9;
+}
+
+/* No status: the mini map before it is known what is free (no valid date and
+   time yet), and the maps that only highlight a room */
+
+.map-room.unknown rect,
+.map-room.plain rect {
+    fill: #e0e0e0;
+}
+
+.map-room.ghost rect {
+    animation: mapGhostBlink 1.2s linear infinite;
+}
+
+.map-room.ghost text {
+    fill: white;
+}
+
+/* A room on the map that is clicked, or selected in the list of available rooms: yellow */
+
+.map-room.clickable {
+    cursor: pointer;
+}
+
+.map-room.clickable:hover rect {
+    stroke-width: 3;
+}
+
+.map-room.clickable:focus-visible rect {
+    stroke: #14866d;
+    stroke-width: 4;
+}
+
+.map-room.selected rect,
+.map-room.ghost.selected rect {
+    animation: none;
+    fill: #ffe14d;
+    stroke: #b58900;
+    stroke-width: 4;
+}
+
+.map-room.selected text,
+.map-room.ghost.selected text {
+    fill: #111;
+}
+
+@keyframes mapGhostBlink {
+
+    0%, 49% {
+        fill: #000;
+    }
+
+    51%, 99% {
+        fill: #E30034;
+    }
+
+    100% {
+        fill: #000;
+    }
+
+}
+
+@keyframes mapGhostBlinkSwatch {
+
+    0%, 49% {
+        background-color: #000;
+    }
+
+    51%, 99% {
+        background-color: #E30034;
+    }
+
+    100% {
+        background-color: #000;
+    }
+
+}
+
+.map-legend {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+
+    flex-shrink: 0;
+
+    color: #444;
+    font-size: 12px;
+}
+
+.map-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.map-legend .map-legend-caption {
+    color: #777;
+}
+
+.mini-map-body .map-legend {
+    gap: 10px;
+
+    font-size: 10px;
+}
+
+.map-swatch {
+    display: inline-block;
+
+    width: 14px;
+    height: 14px;
+
+    border: 1px solid #333;
+}
+
+.map-swatch.free {
+    background: #a5d6a7;
+}
+
+.map-swatch.reserved {
+    background: #90caf9;
+}
+
+.map-swatch.selected {
+    background: #ffe14d;
+}
+
+.map-swatch.ghost {
+    animation: mapGhostBlinkSwatch 1.2s linear infinite;
+}
+
+
+/* =========================================
+   8. LOST AND FOUND PAGE
+========================================= */
+
+.lost-found-menu {
+    position: absolute;
+    top: 168px;
+    left: 64px;
+    width: 630px;
+
+    display: grid;
+    grid-template-columns: 270px 270px;
+    gap: 90px;
+}
+
+.lost-found-menu button {
+    width: 270px;
+    height: 180px;
+
+    border: 1px solid #222;
+    background: white;
+
+    color: #111;
+    font-size: 42px;
+
+    cursor: pointer;
+}
+
+.lost-found-menu button:active {
+    background: #e8e8e8;
+}
+
+/* The "Choose lost request" page: the same two big buttons, smaller text */
+
+.lost-choose-menu button {
+    font-size: 34px;
+}
+
+
+/* =========================================
+   9. LOST AND FOUND ROOM LOCATION PAGE
+========================================= */
+
+.lost-found-room-layout {
+    position: absolute;
+    top: 64px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+
+    min-width: 0;
+    min-height: 0;
+}
+
+
+/* Left information column */
+
+.lost-found-room-info {
+    min-width: 0;
+    min-height: 0;
+
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) 96px;
+
+    border-right: 2px solid #222;
+}
+
+
+/* Lost and Found room identification */
+
+.lost-found-location-details {
+    padding: 24px 12px;
+
+    border-bottom: 1px solid #777;
+}
+
+.lost-found-location-title {
+    color: #222;
+    font-size: 19px;
+    line-height: 1.4;
+}
+
+.lost-found-room-id {
+    margin-top: 16px;
+
+    color: #222;
+    font-size: 17px;
+    line-height: 1.4;
+}
+
+
+/* Report-specific message */
+
+.lost-found-room-message {
+    padding: 12px 9px;
+
+    color: #222;
+    font-size: 17px;
+    line-height: 1.4;
+}
+
+
+/* Right map section: the same map area as on the University Map page */
+
+.lost-found-room-map {
+    min-width: 0;
+    min-height: 0;
+
+    display: flex;
+
+    padding: 14px;
+}
+
+.lost-found-room-map .university-map-placeholder {
+    flex: 1;
+
+    flex-direction: column;
+    gap: 6px;
+}
+
+.lost-found-map-description {
+    color: #666;
+    font-size: 12px;
+}
+
+
+/* =========================================
+   10. LOST / FOUND REPORT PAGE LAYOUT
+========================================= */
+
+.report-layout {
+    position: absolute;
+    top: 64px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+
+    min-width: 0;
+    min-height: 0;
+}
+
+
+/* =========================================
+   11. REPORT FORM: LEFT PANEL
+========================================= */
+
+.report-left-panel {
+    min-width: 0;
+    min-height: 0;
+
+    border-right: 1px solid #333;
+
+    padding: 12px 16px;
+}
+
+.report-form {
+    width: 100%;
+    height: 100%;
+
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+
+/* Report labels */
+
+.report-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    color: #333;
+    font-size: 14px;
+}
+
+
+/* Date and time inputs */
+
+.report-form input {
+    width: 100%;
+    height: 46px;
+
+    padding: 8px 10px;
+
+    border: 1px solid #777;
+    border-radius: 0;
+
+    background: white;
+
+    font-size: 16px;
+}
+
+
+/* Description field */
+
+.report-form textarea {
+    width: 100%;
+    height: 105px;
+    min-height: 80px;
+
+    padding: 9px 10px;
+
+    border: 1px solid #777;
+    border-radius: 0;
+
+    background: white;
+
+    font-size: 15px;
+
+    resize: none;
+}
+
+.report-form textarea::placeholder {
+    color: #777;
+    opacity: 1;
+}
+
+
+/* Report buttons */
+
+.report-form-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+
+    margin-top: auto;
+    padding-bottom: 5px;
+}
+
+.report-form-buttons button {
+    height: 46px;
+
+    border: 2px solid #222;
+    background: white;
+
+    font-size: 18px;
+
+    cursor: pointer;
+}
+
+.report-form-buttons button:active {
+    background: #e8e8e8;
+}
+
+
+/* Report submission message */
+
+.report-message {
+    min-height: 17px;
+
+    color: #276b4e;
+    font-size: 11px;
+
+    text-align: center;
+}
+
+.report-message.error,
+.selection-status.error,
+.my-reservations-message.error {
+    color: #a33;
+}
+
+
+/* =========================================
+   12. RIGHT PANEL: MAP AND ROOM SEARCH
+========================================= */
+
+.right-panel {
+    min-width: 0;
+    min-height: 0;
+
+    padding: 7px 10px;
+
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    overflow: hidden;
+}
+
+
+/* Mini-map */
+
+.map-placeholder {
+    position: relative;
+
+    width: 100%;
+    height: 90px;
+    min-height: 90px;
+
+    flex-shrink: 0;
+
+    border: 1px solid #999;
+    background: #f5f5f5;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+
+    color: #444;
+    font-size: 14px;
+    font-weight: bold;
+
+    transition: height 180ms ease;
+}
+
+.map-placeholder.expanded {
+    height: 190px;
+    min-height: 190px;
+}
+
+.map-description {
+    color: #888;
+    font-size: 11px;
+}
+
+/* The mini map on the Reservation page: the floor plan, or a message */
+
+.mini-map-body {
+    flex: 1;
+
+    width: 100%;
+    min-height: 0;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+}
+
+.mini-map-body.has-map {
+    align-items: stretch;
+    justify-content: flex-start;
+
+    padding: 2px;
+
+    background: white;
+}
+
+.mini-map-body .map-message-error {
+    color: #a33;
+}
+
+.map-expand-button {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+
+    width: 30px;
+    height: 30px;
+
+    border: 1px solid #777;
+    background: white;
+
+    font-size: 22px;
+    cursor: pointer;
+}
+
+.map-expand-button:active {
+    background: #e8e8e8;
+}
+
+
+/* Room ID filter */
+
+.room-filter {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    flex-shrink: 0;
+
+    color: #333;
+    font-size: 13px;
+}
+
+.room-filter input {
+    width: 100%;
+    height: 40px;
+
+    padding: 6px 8px;
+
+    border: 1px solid #888;
+    border-radius: 0;
+
+    background: white;
+
+    font-size: 15px;
+}
+
+
+/* Room list heading */
+
+.results-header,
+.my-reservations-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    padding: 5px 0;
+
+    border-bottom: 1px solid #777;
+
+    flex-shrink: 0;
+
+    font-size: 14px;
+    font-weight: bold;
+}
+
+#resultCount,
+#myReservationCount,
+#lostRoomCount,
+#foundRoomCount {
+    color: #555;
+    font-size: 12px;
+}
+
+
+/* =========================================
+   13. AVAILABLE ROOM LISTS
+========================================= */
+
+.room-results {
+    flex: 1;
+    min-height: 0;
+
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.empty-message {
+    padding: 16px 8px;
+
+    color: #777;
+    font-size: 12px;
+    line-height: 1.5;
+
+    text-align: center;
+}
+
+
+/* Common room row */
+
+.room-row {
+    min-height: 52px;
+
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 38px;
+
+    align-items: center;
+    gap: 5px;
+
+    padding: 4px 5px;
+
+    border-bottom: 1px solid #aaa;
+
+    cursor: pointer;
+}
+
+.room-row.selected {
+    background: #dcefe5;
+    border-left: 4px solid #14866d;
+}
+
+.room-row:focus-visible {
+    outline: 2px solid #14866d;
+    outline-offset: -2px;
+}
+
+
+/* Room information */
+
+.room-information {
+    min-width: 0;
+
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+}
+
+
+/* Reservation room header */
+
+.room-header {
+    min-width: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.room-name {
+    min-width: 0;
+
+    color: #222;
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.room-time-range {
+    flex-shrink: 0;
+
+    color: #222;
+    font-size: 12px;
+    font-weight: bold;
+
+    white-space: nowrap;
+}
+
+
+/* The proposed time flares up when the requested time was changed */
+
+.room-time-range.flare {
+    transform-origin: right center;
+
+    animation: roomTimeFlare 1.4s ease-out;
+}
+
+@keyframes roomTimeFlare {
+
+    0% {
+        background-color: #ffb300;
+        box-shadow: 0 0 0 3px #ffb300;
+        transform: scale(1.12);
+    }
+
+    35% {
+        background-color: #ffcc4d;
+        box-shadow: 0 0 0 3px #ffcc4d;
+        transform: scale(1.04);
+    }
+
+    100% {
+        background-color: rgba(255, 204, 77, 0);
+        box-shadow: 0 0 0 3px rgba(255, 204, 77, 0);
+        transform: scale(1);
+    }
+
+}
+
+@keyframes roomTimeFlareStill {
+
+    0% {
+        background-color: #ffb300;
+        box-shadow: 0 0 0 3px #ffb300;
+    }
+
+    100% {
+        background-color: rgba(255, 204, 77, 0);
+        box-shadow: 0 0 0 3px rgba(255, 204, 77, 0);
+    }
+
+}
+
+.room-date {
+    color: #555;
+    font-size: 10px;
+}
+
+.room-capacity {
+    color: #666;
+    font-size: 10px;
+}
+
+
+/* Lost and Found room list */
+
+.report-room-row {
+    min-height: 48px;
+}
+
+
+/* Room selection button */
+
+.room-location {
+    width: 34px;
+    height: 34px;
+
+    border: 1px solid #777;
+    background: white;
+
+    font-size: 19px;
+
+    cursor: pointer;
+}
+
+
+/* Room selection message */
+
+.selection-status {
+    min-height: 18px;
+
+    padding-top: 2px;
+
+    flex-shrink: 0;
+
+    color: #276b4e;
+    font-size: 10px;
+}
+
+
+/* =========================================
+   14. RESERVATION PAGE LAYOUT
+========================================= */
+
+.student-layout {
+    position: absolute;
+    top: 64px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+
+
+/* =========================================
+   15. RESERVATION FORM
+========================================= */
+
+.left-panel {
+    min-width: 0;
+
+    border-right: 1px solid #333;
+
+    padding: 12px 16px;
+}
+
+#studentForm {
+    width: 100%;
+    height: 100%;
+
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+#studentForm label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    color: #333;
+    font-size: 14px;
+}
+
+#studentForm input {
+    width: 100%;
+    height: 46px;
+
+    padding: 8px 10px;
+
+    border: 1px solid #777;
+    border-radius: 0;
+
+    background: white;
+
+    font-size: 16px;
+}
+
+.time-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+
+/* Maximum booking duration hint */
+
+.reservation-hint {
+    margin-top: -10px;
+
+    color: #777;
+    font-size: 11px;
+}
+
+.reservation-hint + .reservation-hint {
+    margin-top: -12px;
+}
+
+
+/* Reservation form buttons */
+
+.form-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+
+    margin-top: auto;
+    padding-bottom: 5px;
+}
+
+.form-buttons button {
+    height: 46px;
+
+    border: 2px solid #222;
+    background: white;
+
+    font-size: 18px;
+
+    cursor: pointer;
+}
+
+.form-buttons button:active {
+    background: #e8e8e8;
+}
+
+.form-buttons button:disabled,
+.report-form-buttons button:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+
+
+/* =========================================
+   16. MY RESERVATIONS PAGE
+========================================= */
+
+.my-reservations-content {
+    position: absolute;
+    top: 76px;
+    left: 18px;
+    right: 18px;
+    bottom: 12px;
+
+    display: flex;
+    flex-direction: column;
+
+    min-height: 0;
+}
+
+.my-reservations-header {
+    padding: 8px 5px;
+    font-size: 15px;
+}
+
+.my-reservations-list {
+    flex: 1;
+    min-height: 0;
+
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+
+/* One reservation / one time interval */
+
+.my-reservation-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 48px;
+
+    align-items: center;
+    gap: 8px;
+
+    min-height: 66px;
+    padding: 7px 8px;
+
+    border-bottom: 1px solid #aaa;
+}
+
+.my-reservation-row.ghost {
+    background: #fbeaea;
+    border-left: 4px solid #a22;
+}
+
+.my-reservation-row.ended {
+    background: #f4f4f4;
+    color: #777;
+}
+
+.my-reservation-main {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+
+/* Reservation details */
+
+.my-reservation-details {
+    display: grid;
+
+    grid-template-columns:
+        80px
+        120px
+        1fr
+        125px;
+
+    align-items: center;
+    gap: 8px;
+
+    min-width: 0;
+
+    font-size: 13px;
+}
+
+.my-reservation-room {
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.my-reservation-date,
+.my-reservation-time,
+.my-reservation-seats {
+    color: #444;
+    font-size: 12px;
+}
+
+.my-reservation-row.ended .my-reservation-date,
+.my-reservation-row.ended .my-reservation-time,
+.my-reservation-row.ended .my-reservation-seats {
+    color: #777;
+}
+
+
+/* Sensor and ghost reservation status line */
+
+.my-reservation-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 16px;
+    color: #444;
+    font-size: 11px;
+    line-height: 1.3;
+}
+
+.status-badge {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    background: #555;
+    color: white;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 0.3px;
+}
+
+.status-badge.ghost {
+    background: #a22;
+}
+
+.status-badge.sensor {
+    background: #14866d;
+}
+
+
+/* Cancel reservation button */
+
+.cancel-reservation-button {
+    width: 42px;
+    height: 42px;
+
+    border: 2px solid #222;
+    background: white;
+
+    color: #a22;
+    font-size: 25px;
+
+    cursor: pointer;
+}
+
+.cancel-reservation-button:active {
+    background: #f4dddd;
+}
+
+
+/* Delete a cancelled reservation from the list (trash button) */
+
+.delete-reservation-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 42px;
+    height: 42px;
+    padding: 0;
+
+    border: 2px solid #222;
+    background: white;
+
+    color: #444;
+
+    cursor: pointer;
+}
+
+.delete-reservation-button svg {
+    display: block;
+    width: 22px;
+    height: 22px;
+}
+
+.delete-reservation-button:active {
+    background: #e8e8e8;
+}
+
+.delete-reservation-button:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+
+.my-reservations-message {
+    min-height: 20px;
+    padding: 4px;
+
+    color: #276b4e;
+    font-size: 12px;
+}
+
+
+/* =========================================
+   MY REQUESTS PAGE
+========================================= */
+
+/* Requests on the left, the map on the right */
+
+.my-requests-layout {
+    position: absolute;
+    top: 70px;
+    left: 14px;
+    right: 14px;
+    bottom: 12px;
+
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 14px;
+
+    min-width: 0;
+    min-height: 0;
+}
+
+.my-requests-left {
+    display: flex;
+    flex-direction: column;
+
+    min-width: 0;
+    min-height: 0;
+}
+
+.my-requests-map {
+    display: flex;
+
+    min-width: 0;
+    min-height: 0;
+}
+
+.my-requests-map .university-map-placeholder {
+    flex: 1;
+
+    flex-direction: column;
+    gap: 6px;
+}
+
+
+/* One lost item request */
+
+.request-row {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) 48px;
+
+    align-items: center;
+    gap: 8px;
+
+    min-height: 62px;
+    padding: 6px;
+
+    border-bottom: 1px solid #aaa;
+}
+
+.request-row {
+    cursor: pointer;
+}
+
+.request-row:focus-visible {
+    outline: 2px solid #14866d;
+    outline-offset: -2px;
+}
+
+/* The request whose room is highlighted on the map */
+
+.request-row.selected {
+    background: #fff6cc;
+    border-left: 4px solid #b58900;
+}
+
+.request-row.cancelled {
+    background: #f4f4f4;
+    color: #777;
+}
+
+.request-row.cancelled.selected {
+    background: #f1ecd2;
+}
+
+.request-main {
+    min-width: 0;
+
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.request-title {
+    min-width: 0;
+
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.request-room {
+    flex-shrink: 0;
+
+    font-size: 15px;
+    font-weight: bold;
+}
+
+.request-when {
+    min-width: 0;
+
+    overflow: hidden;
+
+    color: #444;
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.request-description {
+    overflow: hidden;
+
+    color: #222;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.request-state {
+    color: #666;
+    font-size: 11px;
+}
+
+.request-row.cancelled .request-when,
+.request-row.cancelled .request-description {
+    color: #777;
+}
+
+
+/* Status circle: green = found, red = not found (grey = cancelled) */
+
+.request-dot {
+    display: inline-block;
+    flex-shrink: 0;
+
+    width: 14px;
+    height: 14px;
+
+    border: 1px solid rgba(0, 0, 0, 0.35);
+    border-radius: 50%;
+}
+
+.request-dot.found {
+    background: #2e9e5b;
+}
+
+.request-dot.open {
+    background: #d64545;
+}
+
+.request-dot.cancelled {
+    background: #b5b5b5;
+}
+
+.request-legend {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+
+    flex-shrink: 0;
+
+    padding: 4px 6px;
+
+    border-top: 1px solid #aaa;
+
+    color: #555;
+    font-size: 11px;
+}
+
+.request-legend .request-dot {
+    width: 10px;
+    height: 10px;
+}
+
+.request-legend .request-dot:not(:first-child) {
+    margin-left: 10px;
+}
+
+
+/* =========================================
+   17. GENERAL INTERACTION
+========================================= */
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+    outline: 2px solid #14866d;
+    outline-offset: 2px;
+}
+
+
+/* =========================================
+   COLOUR THEME
+========================================= */
+
+/*
+   The colours of the whole kiosk. The rules above give the layout; this
+   block, placed last, sets the colours.
+
+   Ocean        #0A8276  the background of every page
+   Red ribbon   #E30034  important information: errors, ghost reservations,
+                         cancelling, "not found", the Lost and Found room
+   Malibu       #59CFF2  infographics and pictures: the maps, the picture of the
+                         card, what is picked in a list
+   Black, white          text, boxes and borders (text on the ocean is white)
+
+   Yellow stays where the user selects or changes something (the room that is
+   selected on a map, the time that flares up).
+*/
+
+:root {
+    --ocean: #0A8276;
+    --ribbon: #E30034;
+    --malibu: #59CFF2;
+    --black: #000;
+    --white: #fff;
+}
+
+
+/* All text is bold */
+
+* {
+    font-weight: bold;
+}
+
+
+/* The display: a black box around the whole of it */
+
+#display {
+    background: var(--ocean);
+    border: 1px solid var(--black);
+    border-radius: 8px;
+    box-shadow: 0 0 0 4px var(--black);
+}
+
+.page {
+    background: var(--ocean);
+}
+
+.date-time {
+    color: var(--white);
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+    outline: 3px solid var(--black);
+}
+
+
+/* Buttons: white boxes; the main action is black */
+
+.logout-button,
+.back-button,
+.main-menu button,
+.lost-found-menu button,
+.form-buttons button,
+.report-form-buttons button,
+.map-expand-button {
+    border-color: var(--black);
+    background: var(--white);
+    color: var(--black);
+}
+
+.logout-button:active,
+.back-button:active,
+.main-menu button:active,
+.lost-found-menu button:active,
+.form-buttons button:active,
+.report-form-buttons button:active,
+.map-expand-button:active,
+.delete-reservation-button:active {
+    background: var(--malibu);
+}
+
+#loginPage .login-button,
+#confirmButton,
+#lostReportConfirmButton,
+#foundReportConfirmButton {
+    border: 2px solid var(--black);
+    background: var(--black);
+    color: var(--white);
+}
+
+#loginPage .login-button:active,
+#confirmButton:active,
+#lostReportConfirmButton:active,
+#foundReportConfirmButton:active {
+    background: var(--malibu);
+    color: var(--black);
+}
+
+.page-title {
+    border-color: var(--black);
+    background: var(--white);
+    color: var(--black);
+}
+
+/* On the login page the title stands directly on the ocean, in white */
+
+#loginPage .page-title {
+    border-color: transparent;
+    background: transparent;
+    color: var(--white);
+}
+
+
+/* Inputs: white, black text */
+
+#loginPage .login-form input,
+.university-map-search input,
+#studentForm input,
+.report-form input,
+.report-form textarea,
+.room-filter input {
+    border-color: var(--black);
+    background: var(--white);
+    color: var(--black);
+}
+
+#loginPage .login-form input::placeholder {
+    color: #444;
+    font-size: 18px;
+}
+
+.lost-found-menu button {
+    border: 2px solid var(--black);
+}
+
+.report-form textarea::placeholder {
+    color: #555;
+}
+
+
+/* Text that stands on the ocean is white */
+
+#studentForm label,
+.report-form label,
+.room-filter,
+.university-map-search label,
+.reservation-hint,
+.results-header,
+.my-reservations-header,
+#resultCount,
+#myReservationCount,
+#lostRoomCount,
+#foundRoomCount,
+.selection-status,
+.my-reservations-message,
+.report-message,
+.lost-found-location-title,
+.lost-found-room-message {
+    color: var(--white);
+}
+
+.results-header,
+.my-reservations-header,
+.left-panel,
+.report-left-panel,
+.lost-found-room-info,
+.lost-found-location-details {
+    border-color: var(--white);
+}
+
+#loginPage .or-line {
+    border-left-color: var(--white);
+}
+
+#loginPage .login-or-panel span {
+    background: var(--ocean);
+    color: var(--white);
+}
+
+#loginPage .rfid-arrows {
+    color: var(--white);
+}
+
+
+/* The pictures and infographics: malibu */
+
+#loginPage .rfid-card {
+    border-color: var(--black);
+    background: var(--malibu);
+    color: var(--black);
+}
+
+
+/* Important information: red ribbon (white text on it) */
+
+#loginPage .login-message:not(:empty),
+.report-message.error,
+.selection-status.error,
+.my-reservations-message.error {
+    padding: 2px 8px;
+    background: var(--ribbon);
+    color: var(--white);
+}
+
+.lost-found-room-id {
+    display: inline-block;
+    padding: 4px 10px;
+    background: var(--ribbon);
+    color: var(--white);
+    font-weight: bold;
+}
+
+.university-map-placeholder .map-message-error,
+.mini-map-body .map-message-error {
+    color: var(--ribbon);
+}
+
+
+/* The lists are white boxes on the ocean */
+
+.room-results,
+.my-reservations-list {
+    border: 2px solid var(--black);
+    background: var(--white);
+}
+
+.empty-message {
+    color: #444;
+}
+
+.room-row,
+.my-reservation-row,
+.request-row {
+    border-bottom-color: #ccc;
+}
+
+.room-row.selected {
+    background: var(--malibu);
+    border-left-color: var(--black);
+}
+
+.room-row:focus-visible,
+.request-row:focus-visible {
+    outline-color: var(--black);
+}
+
+.room-name,
+.room-time-range {
+    color: var(--black);
+}
+
+.room-date,
+.room-capacity {
+    color: #444;
+}
+
+.room-location {
+    border-color: var(--black);
+    background: var(--white);
+    color: var(--black);
+}
+
+
+/* My reservations and My requests */
+
+.my-reservation-row.ghost {
+    background: var(--white);
+    border-left: 6px solid var(--ribbon);
+}
+
+.my-reservation-row.ended,
+.request-row.cancelled {
+    background: #ececec;
+    color: #555;
+}
+
+.my-reservation-date,
+.my-reservation-time,
+.my-reservation-seats,
+.my-reservation-status,
+.request-when,
+.request-state {
+    color: #333;
+}
+
+.request-description {
+    color: var(--black);
+}
+
+.request-row.cancelled .request-when,
+.request-row.cancelled .request-description,
+.my-reservation-row.ended .my-reservation-date,
+.my-reservation-row.ended .my-reservation-time,
+.my-reservation-row.ended .my-reservation-seats {
+    color: #555;
+}
+
+.status-badge {
+    background: var(--black);
+    color: var(--white);
+}
+
+.status-badge.ghost {
+    background: var(--ribbon);
+}
+
+.status-badge.sensor {
+    background: var(--malibu);
+    color: var(--black);
+}
+
+.cancel-reservation-button {
+    border-color: var(--ribbon);
+    background: var(--white);
+    color: var(--ribbon);
+}
+
+.cancel-reservation-button:active {
+    background: var(--ribbon);
+    color: var(--white);
+}
+
+.delete-reservation-button {
+    border-color: var(--black);
+    background: var(--white);
+    color: var(--black);
+}
+
+.request-dot.open {
+    background: var(--ribbon);
+}
+
+/* The legend of the circles is a white strip under the list (red and green
+   dots would not show on the ocean) */
+
+.request-legend {
+    border: 2px solid var(--black);
+    border-top: 0;
+    background: var(--white);
+    color: var(--black);
+}
+
+
+/* The maps */
+
+.university-map-placeholder,
+.map-placeholder {
+    border: 2px solid var(--black);
+    background: var(--white);
+    color: #333;
+}
+
+.map-description,
+.lost-found-map-description {
+    color: #444;
+}
+
+.map-corridor {
+    fill: #e6e6e6;
+    stroke: var(--black);
+}
+
+.map-corridor-label {
+    fill: #444;
+}
+
+.map-room rect {
+    stroke: var(--black);
+}
+
+.map-room text {
+    fill: var(--black);
+}
+
+.map-room.free rect,
+.map-room.plain rect {
+    fill: var(--malibu);
+}
+
+.map-room.reserved rect {
+    fill: var(--ocean);
+}
+
+.map-room.reserved text,
+.map-room.ghost text {
+    fill: var(--white);
+}
+
+.map-room.clickable:focus-visible rect {
+    stroke: var(--black);
+    stroke-width: 5;
+}
+
+/* What is selected is yellow, whatever the room is */
+
+.map-room.selected rect,
+.map-room.ghost.selected rect {
+    animation: none;
+    fill: #ffe14d;
+    stroke: #b58900;
+    stroke-width: 4;
+}
+
+.map-room.selected text,
+.map-room.ghost.selected text,
+.map-room.reserved.selected text {
+    fill: var(--black);
+}
+
+.map-legend,
+.map-legend .map-legend-caption {
+    color: var(--black);
+}
+
+.map-swatch {
+    border-color: var(--black);
+}
+
+.map-swatch.free {
+    background: var(--malibu);
+}
+
+.map-swatch.reserved {
+    background: var(--ocean);
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+
+    .page,
+    .map-placeholder {
+        transition-duration: 0ms;
+    }
+
+    .room-time-range.flare {
+        animation-name: roomTimeFlareStill;
+    }
+
+    /* Ghost rooms do not blink for people who asked for less motion */
+
+    .map-room.ghost rect {
+        animation: none;
+        fill: #E30034;
+    }
+
+    .map-swatch.ghost {
+        animation: none;
+        background: #E30034;
+    }
+
+}
+    </style>
+</head>
+
+<body>
+<div id="kiosk">
+<div id="frame">
+<main id="display">
+
+    <!-- =====================================
+         LOGIN PAGE
+    ====================================== -->
+
+    <section id="loginPage" class="page active">
+
+        <div class="page-title">Campus Room Assistant</div>
+
+        <div class="login-shell">
+
+            <div class="login-time-row">
+                <div class="date-time"></div>
+            </div>
+
+            <div class="login-content-row">
+
+                <div class="login-left-panel">
+
+                    <form id="loginForm" class="login-form"
+                          onsubmit="return false;">
+
+                        <input
+                            type="text"
+                            id="accountName"
+                            placeholder="Account name / matrikelnummer"
+                            autocomplete="username"
+                        >
+
+                        <input
+                            type="password"
+                            id="accountPassword"
+                            placeholder="Password"
+                            autocomplete="current-password"
+                        >
+
+                        <button
+                            type="button"
+                            id="loginButton"
+                            class="login-button"
+                        >
+                            Login
+                        </button>
+
+                        <div id="loginMessage" class="login-message" aria-live="polite"></div>
+
+                    </form>
+
+                </div>
+
+                <div class="login-or-panel">
+                    <div class="or-line"></div>
+                    <span>OR</span>
+                </div>
+
+                <div class="login-right-panel">
+
+                    <div class="rfid-card" aria-hidden="true">
+
+                        <svg viewBox="0 0 220 150"
+                             xmlns="http://www.w3.org/2000/svg"
+                             preserveAspectRatio="xMidYMid meet">
+
+                            <rect x="12" y="17" width="196" height="116"
+                                  rx="13" fill="none"
+                                  stroke="currentColor" stroke-width="5"/>
+
+                            <rect x="28" y="32" width="68" height="73"
+                                  rx="5" fill="none"
+                                  stroke="currentColor" stroke-width="4"/>
+
+                            <circle cx="62" cy="54" r="13"
+                                    fill="none"
+                                    stroke="currentColor" stroke-width="4"/>
+
+                            <path d="M39 96 C42 77 82 77 85 96"
+                                  fill="none" stroke="currentColor"
+                                  stroke-width="4" stroke-linecap="round"/>
+
+                            <path d="M126 48 C139 60 139 87 126 99"
+                                  fill="none" stroke="currentColor"
+                                  stroke-width="5" stroke-linecap="round"/>
+
+                            <path d="M145 39 C164 57 164 90 145 108"
+                                  fill="none" stroke="currentColor"
+                                  stroke-width="5" stroke-linecap="round"/>
+
+                            <path d="M165 31 C191 53 191 94 165 116"
+                                  fill="none" stroke="currentColor"
+                                  stroke-width="5" stroke-linecap="round"/>
+
+                        </svg>
+
+                    </div>
+
+                    <div
+                        class="rfid-arrows"
+                        title="Hold your card to the RFID reader on the right side of the display"
+                    >
+                        <svg viewBox="0 0 120 24"
+                             xmlns="http://www.w3.org/2000/svg"
+                             aria-hidden="true">
+                            <g fill="none" stroke="currentColor"
+                               stroke-width="4" stroke-linecap="round"
+                               stroke-linejoin="round">
+                                <path d="M4 12 H28 M19 4 L28 12 L19 20"/>
+                                <path d="M44 12 H68 M59 4 L68 12 L59 20"/>
+                                <path d="M84 12 H108 M99 4 L108 12 L99 20"/>
+                            </g>
+                        </svg>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================
+         MAIN PAGE
+    ====================================== -->
+
+    <section id="homePage" class="page">
+
+        <div class="page-meta">
+            <div class="date-time"></div>
+            <button class="logout-button" type="button">Log out</button>
+        </div>
+
+        <div class="main-menu">
+
+            <button id="reservationButton" type="button">
+                Reservation
+            </button>
+
+            <button id="myReservationsButton" type="button">
+                My reservations
+            </button>
+
+            <button id="universityMapButton" type="button">
+                University Map
+            </button>
+
+            <button id="lostAndFoundButton" type="button">
+                Lost and Found
+            </button>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================
+         UNIVERSITY MAP PAGE
+    ====================================== -->
+
+    <section id="universityMapPage" class="page">
+
+        <button
+            class="back-button"
+            id="universityMapBackButton"
+            type="button"
+            aria-label="Back to main page"
+        >
+            ←
+        </button>
+
+        <div class="page-title">University Map</div>
+
+        <div class="page-meta">
+            <div class="date-time"></div>
+            <button class="logout-button" type="button">Log out</button>
+        </div>
+
+        <div class="university-map-content">
+
+            <div class="university-map-search">
+
+                <label for="universityRoomSearch">
+                    Find a room
+                </label>
+
+                <input
+                    type="text"
+                    id="universityRoomSearch"
+                    placeholder="Enter room ID or room name..."
+                    autocomplete="off"
+                >
+
+            </div>
+
+            <div class="university-map-placeholder" id="universityMapField">
+
+                <span>University map will be displayed here</span>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================
+         LOST AND FOUND PAGE
+    ====================================== -->
+
+    <section id="lostAndFoundPage" class="page">
+
+        <button
+            class="back-button"
+            id="lostAndFoundBackButton"
+            type="button"
+            aria-label="Back to main page"
+        >
+            ←
+        </button>
+
+        <div class="page-title">Lost and Found</div>
+
+        <div class="page-meta">
+            <div class="date-time"></div>
+            <button class="logout-button" type="button">Log out</button>
+        </div>
+
+        <div class="lost-found-menu">
+
+            <button id="lostItemButton" type="button">
+                Lost
+            </button>
+
+            <button id="foundItemButton" type="button">
+                Found
+            </button>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================
+         CHOOSE LOST REQUEST PAGE
+    ====================================== -->
+
+    <section id="lostChoosePage" class="page">
+
+        <button
+            class="back-button"
+            id="lostChooseBackButton"
+            type="button"
+            aria-label="Back to Lost and Found"
+        >
+            ←
+        </button>
+
+        <div class="page-title">Lost item</div>
+
+        <div class="page-meta">
+            <div class="date-time"></div>
+            <button class="logout-button" type="button">Log out</button>
+        </div>
+
+        <div class="lost-found-menu lost-choose-menu">
+
+            <button id="myRequestsButton" type="button">
+                My requests
+            </button>
+
+            <button id="createRequestButton" type="button">
+                Create new request
+            </button>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================
+         MY REQUESTS PAGE
+    ====================================== -->
+
+    <section id="myRequestsPage" class="page">
+
+        <button
+            class="back-button"
+            id="myRequestsBackButton"
+            type="button"
+            aria-label="Back to Lost item"
+        >
+            ←
+        </button>
+
+        <div class="page-title">My requests</div>
+
+        <div class="page-meta">
+            <div class="date-time"></div>
+            <button class="logout-button" type="button">Log out</button>
+        </div>
+
+        <div class="my-requests-layout">
+
+            <section class="my-requests-left">
+
+                <div class="my-reservations-header">
+                    <span>My lost item requests</span>
+                    <span id="myRequestCount">0</span>
+                </div>
+
+                <div
+                    id="myRequestsList"
+                    class="my-reservations-list"
+                >
+
+                    <div class="empty-message">
+                        You have no requests.
+                    </div>
+
+                </div>
+
+                <div class="request-legend">
+                    <span class="request-dot found"></span> Found
+                    <span class="request-dot open"></span> Not found
+                </div>
+
+                <div
+                    id="myRequestsMessage"
+                    class="my-reservations-message"
+                    aria-live="polite"
+                ></div>
+
+            </section>
+
+            <section class="my-requests-map">
+
+                <div class="university-map-placeholder" id="requestsMapField">
+
+                    <span>University map will be displayed here</span>
+
+                    <small class="lost-found-map-description">
+                        Select a request to see where the item was lost
+                    </small>
+
+                </div>
+
+            </section>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================
+         LOST ITEM REPORT PAGE
+    ====================================== -->
+
+    <section id="lostItemReportPage" class="page">
+
+        <button
+            class="back-button"
+            id="lostItemBackButton"
+            type="button"
+            aria-label="Back to Lost and Found"
+        >
+            ←
+        </button>
+
+        <div class="page-title">Lost item report</div>
+
+        <div class="page-meta">
+            <div class="date-time"></div>
+            <button class="logout-button" type="button">Log out</button>
+        </div>
+
+        <div class="report-layout">
+
+            <section class="report-left-panel">
+
+                <form id="lostReportForm" class="report-form">
+
+                    <label>
+                        Date when item was lost
+                        <input
+                            type="date"
+                            id="lostDate"
+                            required
+                        >
+                    </label>
+
+                    <label>
+                        Time when item was lost
+                        <input
+                            type="time"
+                            id="lostTime"
+                            required
+                        >
+                    </label>
+
+                    <label>
+                        What was lost?
+                        <textarea
+                            id="lostDescription"
+                            placeholder="Describe the lost item..."
+                            required
+                        ></textarea>
+                    </label>
+
+                    <div class="report-form-buttons">
+
+                        <button
+                            type="button"
+                            id="lostReportBackButton"
+                        >
+                            Back
+                        </button>
+
+                        <button
+                            type="submit"
+                            id="lostReportConfirmButton"
+                        >
+                            Confirm
+                        </button>
+
+                    </div>
+
+                    <div
+                        id="lostReportMessage"
+                        class="report-message"
+                        aria-live="polite"
+                    ></div>
+
+                </form>
+
+            </section>
+
+            <section class="right-panel">
+
+                <div
+                    class="map-placeholder"
+                    id="lostMapPlaceholder"
+                >
+
+                    <div class="mini-map-body" id="lostMiniMapBody">
+
+                        <span class="map-title">Mini map</span>
+
+                        <small class="map-description">
+                            Map preview will be added here
+                        </small>
+
+                    </div>
+
+                    <button
+                        type="button"
+                        id="lostMapExpandButton"
+                        class="map-expand-button"
+                        aria-label="Expand map"
+                        aria-expanded="false"
+                    >+</button>
+
+                </div>
+
+                <label class="room-filter">
+                    Room ID where item was lost
+
+                    <input
+                        type="text"
+                        id="lostRoomSearch"
+                        placeholder="Enter room ID..."
+                    >
+                </label>
+
+                <div class="results-header">
+                    <span>Rooms</span>
+                    <span id="lostRoomCount">0</span>
+                </div>
+
+                <div
+                    id="lostRoomResults"
+                    class="room-results"
+                >
+
+                    <div class="empty-message">
+                        Select the room where the item was lost.
+                    </div>
+
+                </div>
+
+                <div
+                    id="lostRoomStatus"
+                    class="selection-status"
+                ></div>
+
+            </section>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================
+         FOUND ITEM REPORT PAGE
+    ====================================== -->
+
+    <section id="foundItemReportPage" class="page">
+
+        <button
+            class="back-button"
+            id="foundItemBackButton"
+            type="button"
+            aria-label="Back to Lost and Found"
+        >
+            ←
+        </button>
+
+        <div class="page-title">Found item report</div>
+
+        <div class="page-meta">
+            <div class="date-time"></div>
+            <button class="logout-button" type="button">Log out</button>
+        </div>
+
+        <div class="report-layout">
+
+            <section class="report-left-panel">
+
+                <form id="foundReportForm" class="report-form">
+
+                    <label>
+                        Date when item was found
+                        <input
+                            type="date"
+                            id="foundDate"
+                            required
+                        >
+                    </label>
+
+                    <label>
+                        Time when item was found
+                        <input
+                            type="time"
+                            id="foundTime"
+                            required
+                        >
+                    </label>
+
+                    <label>
+                        What was found?
+                        <textarea
+                            id="foundDescription"
+                            placeholder="Describe the found item..."
+                            required
+                        ></textarea>
+                    </label>
+
+                    <div class="report-form-buttons">
+
+                        <button
+                            type="button"
+                            id="foundReportBackButton"
+                        >
+                            Back
+                        </button>
+
+                        <button
+                            type="submit"
+                            id="foundReportConfirmButton"
+                        >
+                            Confirm
+                        </button>
+
+                    </div>
+
+                    <div
+                        id="foundReportMessage"
+                        class="report-message"
+                        aria-live="polite"
+                    ></div>
+
+                </form>
+
+            </section>
+
+            <section class="right-panel">
+
+                <div
+                    class="map-placeholder"
+                    id="foundMapPlaceholder"
+                >
+
+                    <div class="mini-map-body" id="foundMiniMapBody">
+
+                        <span class="map-title">Mini map</span>
+
+                        <small class="map-description">
+                            Map preview will be added here
+                        </small>
+
+                    </div>
+
+                    <button
+                        type="button"
+                        id="foundMapExpandButton"
+                        class="map-expand-button"
+                        aria-label="Expand map"
+                        aria-expanded="false"
+                    >+</button>
+
+                </div>
+
+                <label class="room-filter">
+                    Room ID where item was found
+
+                    <input
+                        type="text"
+                        id="foundRoomSearch"
+                        placeholder="Enter room ID..."
+                    >
+                </label>
+
+                <div class="results-header">
+                    <span>Rooms</span>
+                    <span id="foundRoomCount">0</span>
+                </div>
+
+                <div
+                    id="foundRoomResults"
+                    class="room-results"
+                >
+
+                    <div class="empty-message">
+                        Select the room where the item was found.
+                    </div>
+
+                </div>
+
+                <div
+                    id="foundRoomStatus"
+                    class="selection-status"
+                ></div>
+
+            </section>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================
+         LOST AND FOUND ROOM LOCATION PAGE
+    ====================================== -->
+
+    <section id="lostFoundRoomPage" class="page">
+
+        <button
+            class="back-button"
+            id="lostFoundRoomBackButton"
+            type="button"
+            aria-label="Back to login"
+        >
+            ←
+        </button>
+
+        <div class="page-title">Lost and Found</div>
+
+        <div class="page-meta">
+            <div class="date-time"></div>
+        </div>
+
+        <div class="lost-found-room-layout">
+
+            <section class="lost-found-room-info">
+
+                <div class="lost-found-location-details">
+
+                    <div class="lost-found-location-title">
+                        Location of Lost and Found room
+                    </div>
+
+                    <div
+                        id="lostFoundRoomId"
+                        class="lost-found-room-id"
+                    >
+                        Room ID: To be announced
+                    </div>
+
+                </div>
+
+                <div
+                    id="lostFoundRoomMessage"
+                    class="lost-found-room-message"
+                >
+                    Thank you for your report!
+                </div>
+
+            </section>
+
+            <section class="lost-found-room-map">
+
+                <div class="university-map-placeholder" id="locationMapField">
+
+                    <span>University map will be displayed here</span>
+
+                    <small class="lost-found-map-description">
+                        Location of the Lost and Found room
+                    </small>
+
+                </div>
+
+            </section>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================
+         RESERVATION PAGE
+    ====================================== -->
+
+    <section id="studentPage" class="page">
+
+        <button
+            class="back-button"
+            id="studentBackArrow"
+            type="button"
+        >
+            ←
+        </button>
+
+        <div class="page-title">Reservation</div>
+
+        <div class="page-meta">
+            <div class="date-time"></div>
+            <button class="logout-button" type="button">Log out</button>
+        </div>
+
+        <div class="student-layout">
+
+            <section class="left-panel">
+
+                <form id="studentForm">
+
+                    <label>
+                        Date of reservation
+                        <input type="date" id="reservationDate">
+                    </label>
+
+                    <div class="time-row">
+
+                        <label>
+                            Time from
+                            <input type="time" id="timeFrom">
+                        </label>
+
+                        <label>
+                            Time till
+                            <input type="time" id="timeTill">
+                        </label>
+
+                    </div>
+
+                    <div class="reservation-hint" id="durationHint">
+                        Maximum reservation duration: 4 hours.
+                    </div>
+
+                    <div class="reservation-hint" id="ghostHint"></div>
+
+                    <label>
+                        Number of required seats
+                        <input
+                            type="number"
+                            id="seatCount"
+                            min="1"
+                            max="100"
+                            placeholder="Number of seats"
+                        >
+                    </label>
+
+                    <div class="form-buttons">
+
+                        <button type="button" id="studentBackButton">
+                            Back
+                        </button>
+
+                        <button type="submit" id="confirmButton">
+                            Confirm
+                        </button>
+
+                    </div>
+
+                </form>
+
+            </section>
+
+            <section class="right-panel">
+
+                <div class="map-placeholder" id="mapPlaceholder">
+
+                    <div class="mini-map-body" id="miniMapBody">
+
+                        <span class="map-title">Mini map</span>
+
+                        <small class="map-description">
+                            Map preview will be added here
+                        </small>
+
+                    </div>
+
+                    <button
+                        type="button"
+                        id="mapExpandButton"
+                        class="map-expand-button"
+                        aria-label="Expand map"
+                        aria-expanded="false"
+                    >+</button>
+
+                </div>
+
+                <label class="room-filter">
+                    Room ID
+
+                    <input
+                        type="text"
+                        id="roomIdSearch"
+                        placeholder="Enter room ID..."
+                    >
+                </label>
+
+                <div class="results-header">
+                    <span>Available rooms</span>
+                    <span id="resultCount">0</span>
+                </div>
+
+                <div id="roomResults" class="room-results">
+
+                    <div class="empty-message">
+                        Available rooms will appear here.
+                    </div>
+
+                </div>
+
+                <div
+                    id="selectionStatus"
+                    class="selection-status"
+                    aria-live="polite"
+                ></div>
+
+            </section>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================
+         MY RESERVATIONS PAGE
+    ====================================== -->
+
+    <section id="myReservationsPage" class="page">
+
+        <button
+            class="back-button"
+            id="myReservationsBackButton"
+            type="button"
+            aria-label="Back to main page"
+        >
+            ←
+        </button>
+
+        <div class="page-title">My reservations</div>
+
+        <div class="page-meta">
+            <div class="date-time"></div>
+            <button class="logout-button" type="button">Log out</button>
+        </div>
+
+        <div class="my-reservations-content">
+
+            <div class="my-reservations-header">
+                <span>My reserved rooms</span>
+                <span id="myReservationCount">0</span>
+            </div>
+
+            <div
+                id="myReservationsList"
+                class="my-reservations-list"
+            >
+
+                <div class="empty-message">
+                    You have no reservations.
+                </div>
+
+            </div>
+
+            <div
+                id="myReservationsMessage"
+                class="my-reservations-message"
+                aria-live="polite"
+            ></div>
+
+        </div>
+
+    </section>
+
+</main>
+</div>
+
+<div id="rfidDock">
+    <button
+        type="button"
+        id="rfidReader"
+        aria-label="RFID card reader (simulated): click to log in with Alice's card"
+        title="RFID card reader (simulated): click to log in with Alice's card"
+    >
+        RFID
+    </button>
+</div>
+</div>
+
+<script>
+'use strict';
+
+/* =========================================
+   1. DISPLAY SCALING
+========================================= */
+
+const display = document.getElementById("display");
+const frame = document.getElementById("frame");
+const kiosk = document.getElementById("kiosk");
+
+/* The display and the RFID reader next to it (18 px apart, 64 px wide) */
+const KIOSK_WIDTH = 800 + 18 + 64;
+
+function resizeDisplay() {
+
+    const scale = Math.min(
+        1,
+        (window.innerWidth - 32) / KIOSK_WIDTH,
+        (window.innerHeight - 32) / 480
+    );
+
+    frame.style.width = `${800 * scale}px`;
+    frame.style.height = `${480 * scale}px`;
+
+    display.style.transform = `scale(${scale})`;
+    kiosk.style.setProperty("--scale", scale);
+}
+
+window.addEventListener("resize", resizeDisplay);
+resizeDisplay();
+
+
+/* =========================================
+   2. LIVE DATE AND TIME
+========================================= */
+
+/*
+   The booking server's clock decides what "now" is.
+   serverOffset is the difference to this browser's clock,
+   measured every time the server sends its time.
+*/
+
+let serverOffset = 0;
+
+function nowMs() {
+    return Date.now() + serverOffset;
+}
+
+function updateDateTime() {
+
+    const now = new Date(nowMs());
+
+    const date = now.toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric"
+    });
+
+    const time = now.toLocaleTimeString("en-GB", {
+        hour: "2-digit",
+        minute: "2-digit"
+    });
+
+    document.querySelectorAll(".date-time").forEach(element => {
+        element.textContent = `${date} | ${time}`;
+    });
+}
+
+updateDateTime();
+setInterval(updateDateTime, 1000);
+
+
+/* =========================================
+   3. PAGE REFERENCES AND NAVIGATION
+========================================= */
+
+const loginPage = document.getElementById("loginPage");
+const homePage = document.getElementById("homePage");
+const studentPage = document.getElementById("studentPage");
+const myReservationsPage = document.getElementById("myReservationsPage");
+const universityMapPage = document.getElementById("universityMapPage");
+const lostAndFoundPage = document.getElementById("lostAndFoundPage");
+const lostChoosePage = document.getElementById("lostChoosePage");
+const myRequestsPage = document.getElementById("myRequestsPage");
+const lostItemReportPage = document.getElementById("lostItemReportPage");
+const foundItemReportPage = document.getElementById("foundItemReportPage");
+const lostFoundRoomPage = document.getElementById("lostFoundRoomPage");
+
+let activePage = loginPage;
+let isTransitioning = false;
+
+
+function changePage(nextPage, direction = "forward") {
+
+    if (isTransitioning || activePage === nextPage) {
+        return;
+    }
+
+    isTransitioning = true;
+
+    const currentPage = activePage;
+
+    const enterClass =
+        direction === "forward"
+            ? "from-right"
+            : "from-left";
+
+    const exitClass =
+        direction === "forward"
+            ? "exit-left"
+            : "exit-right";
+
+
+    nextPage.classList.add(enterClass);
+
+    void nextPage.offsetWidth;
+
+    currentPage.classList.remove("active");
+    currentPage.classList.add(exitClass);
+
+    nextPage.classList.remove(enterClass);
+    nextPage.classList.add("active");
+
+
+    let finished = false;
+
+
+    function finishTransition() {
+
+        if (finished) return;
+
+        finished = true;
+
+        currentPage.classList.remove(exitClass);
+
+        nextPage.removeEventListener(
+            "transitionend",
+            onTransitionEnd
+        );
+
+        activePage = nextPage;
+        isTransitioning = false;
+    }
+
+
+    function onTransitionEnd(event) {
+
+        if (
+            event.target === nextPage &&
+            event.propertyName === "transform"
+        ) {
+            finishTransition();
+        }
+    }
+
+
+    nextPage.addEventListener(
+        "transitionend",
+        onTransitionEnd
+    );
+
+
+    setTimeout(finishTransition, 260);
+}
+
+
+/* =========================================
+   4. SERVER ACCESS
+========================================= */
+
+/*
+   All data lives on the booking server: users, rooms,
+   reservations, sensor results and lost items.
+
+   After logging in, every request carries the session token.
+*/
+
+let sessionToken = null;
+let currentUser = null;
+
+class ApiError extends Error {
+
+    constructor(status, code, message) {
+        super(message);
+        this.status = status;
+        this.code = code;
+    }
+
+}
+
+
+async function api(method, path, body) {
+
+    const options = { method, headers: {} };
+
+    if (sessionToken) {
+        options.headers.Authorization = `Bearer ${sessionToken}`;
+    }
+
+    if (body !== undefined) {
+        options.headers["Content-Type"] = "application/json";
+        options.body = JSON.stringify(body);
+    }
+
+    let response;
+
+    try {
+        response = await fetch(path, options);
+    } catch (error) {
+        throw new ApiError(
+            0,
+            "network",
+            "Cannot reach the booking server."
+        );
+    }
+
+    let data = null;
+
+    try {
+        data = await response.json();
+    } catch (error) {
+        data = null;
+    }
+
+    if (!response.ok) {
+
+        if (response.status === 401 && sessionToken) {
+            sessionExpired();
+        }
+
+        throw new ApiError(
+            response.status,
+            data && data.code,
+            (data && data.error) ||
+                `Server error (${response.status}).`
+        );
+    }
+
+    return data;
+}
+
+
+function setMessage(element, text, isError = false) {
+
+    element.textContent = text;
+    element.classList.toggle("error", isError);
+
+}
+
+
+/* =========================================
+   5. LOGIN
+========================================= */
+
+const loginForm = document.getElementById("loginForm");
+const loginButton = document.getElementById("loginButton");
+const accountNameInput = document.getElementById("accountName");
+const accountPasswordInput = document.getElementById("accountPassword");
+const loginMessage = document.getElementById("loginMessage");
+const rfidReader = document.getElementById("rfidReader");
+
+/* The simulated RFID reader always reads the card of the demo user alice */
+const SIMULATED_CARD_TAG = "NFC-ALICE";
+
+
+async function startSession(request) {
+
+    loginMessage.textContent = "";
+    loginButton.disabled = true;
+    rfidReader.disabled = true;
+
+    try {
+
+        const result = await request();
+
+        sessionToken = result.token;
+        currentUser = result.caller;
+
+        loginForm.reset();
+
+        changePage(homePage, "forward");
+
+    } catch (error) {
+
+        loginMessage.textContent = error.message;
+
+    } finally {
+
+        loginButton.disabled = false;
+        rfidReader.disabled = false;
+
+    }
+
+}
+
+
+function performLogin() {
+
+    const username = accountNameInput.value.trim();
+    const password = accountPasswordInput.value;
+
+    if (username === "" || password === "") {
+
+        loginMessage.textContent =
+            "Please enter your account name and password.";
+
+        return;
+    }
+
+    startSession(() =>
+        api("POST", "/api/login", { name: username, password })
+    );
+
+}
+
+
+/* Clicking the reader simulates holding alice's card to it. Somebody who is
+   already logged in does nothing: the reader is only read on the login page. */
+
+function tapRfidReader() {
+
+    if (sessionToken) {
+        return;
+    }
+
+    startSession(() =>
+        api("POST", "/api/login/nfc", { tag: SIMULATED_CARD_TAG })
+    );
+
+}
+
+
+loginButton.addEventListener("click", performLogin);
+rfidReader.addEventListener("click", tapRfidReader);
+
+loginForm.addEventListener("submit", event => {
+
+    event.preventDefault();
+
+    performLogin();
+
+});
+
+
+/* =========================================
+   6. MAIN MENU NAVIGATION
+========================================= */
+
+document.getElementById("reservationButton")
+    .addEventListener("click", () => {
+
+        changePage(studentPage, "forward");
+
+        updateRoomSearch();
+
+    });
+
+
+document.getElementById("myReservationsButton")
+    .addEventListener("click", () => {
+
+        loadMyReservations();
+
+        changePage(myReservationsPage, "forward");
+
+    });
+
+
+// Open University Map.
+
+document.getElementById("universityMapButton")
+    .addEventListener("click", () => {
+
+        loadMapData();
+
+        changePage(universityMapPage, "forward");
+
+    });
+
+
+// Open Lost and Found.
+
+document.getElementById("lostAndFoundButton")
+    .addEventListener("click", () => {
+
+        changePage(lostAndFoundPage, "forward");
+
+    });
+
+
+/* =========================================
+   7. UNIVERSITY MAP NAVIGATION
+========================================= */
+
+const universityRoomSearch =
+    document.getElementById("universityRoomSearch");
+
+
+document.getElementById("universityMapBackButton")
+    .addEventListener("click", () => {
+
+        changePage(homePage, "back");
+
+    });
+
+
+/*
+   University map search is intentionally not connected
+   to any room data yet.
+
+   The input is ready for future search functionality.
+*/
+
+
+/* =========================================
+   8. LOST AND FOUND NAVIGATION
+========================================= */
+
+// "Lost" first asks whether to look at the requests made or to make a new one.
+
+document.getElementById("lostItemButton")
+    .addEventListener("click", () => {
+
+        changePage(lostChoosePage, "forward");
+
+    });
+
+
+document.getElementById("createRequestButton")
+    .addEventListener("click", () => {
+
+        prepareReportPage("lost");
+
+        changePage(lostItemReportPage, "forward");
+
+    });
+
+
+document.getElementById("myRequestsButton")
+    .addEventListener("click", () => {
+
+        loadMyLostRequests();
+
+        changePage(myRequestsPage, "forward");
+
+    });
+
+
+document.getElementById("foundItemButton")
+    .addEventListener("click", () => {
+
+        prepareReportPage("found");
+
+        changePage(foundItemReportPage, "forward");
+
+    });
+
+
+// Back from Lost and Found to Main page.
+
+document.getElementById("lostAndFoundBackButton")
+    .addEventListener("click", () => {
+
+        changePage(homePage, "back");
+
+    });
+
+
+// Back from the choice (My requests / Create new request) to Lost and Found.
+
+document.getElementById("lostChooseBackButton")
+    .addEventListener("click", () => {
+
+        changePage(lostAndFoundPage, "back");
+
+    });
+
+
+// Back from My requests, and from the Lost item report, to the choice.
+
+document.getElementById("myRequestsBackButton")
+    .addEventListener("click", () => {
+
+        changePage(lostChoosePage, "back");
+
+    });
+
+document.getElementById("lostItemBackButton")
+    .addEventListener("click", () => {
+
+        changePage(lostChoosePage, "back");
+
+    });
+
+document.getElementById("lostReportBackButton")
+    .addEventListener("click", () => {
+
+        changePage(lostChoosePage, "back");
+
+    });
+
+
+// Back from Found item report to Lost and Found.
+
+document.getElementById("foundItemBackButton")
+    .addEventListener("click", () => {
+
+        changePage(lostAndFoundPage, "back");
+
+    });
+
+document.getElementById("foundReportBackButton")
+    .addEventListener("click", () => {
+
+        changePage(lostAndFoundPage, "back");
+
+    });
+
+
+/* =========================================
+   9. LOST AND FOUND ROOM LOCATION PAGE
+========================================= */
+
+// Shown until the server has said which room it is (or if it is not set).
+
+const LOST_FOUND_ROOM_ID = "To be announced";
+
+
+const lostFoundRoomId =
+    document.getElementById("lostFoundRoomId");
+
+const lostFoundRoomMessage =
+    document.getElementById("lostFoundRoomMessage");
+
+
+function showLostFoundRoomPage(reportType) {
+
+    if (reportType === "found") {
+
+        lostFoundRoomMessage.textContent =
+            "Thank you for your report!";
+
+    } else {
+
+        lostFoundRoomMessage.textContent =
+            "You may find your lost item here!";
+
+    }
+
+
+    // The room is highlighted on the map of this page.
+
+    lostFoundRoomId.textContent =
+        `Room ID: ${
+            floorPlan && floorPlan.lostAndFoundRoom
+                ? floorPlan.lostAndFoundRoom
+                : LOST_FOUND_ROOM_ID
+        }`;
+
+
+    // Log out and clear other forms without leaving
+    // the Lost and Found room location page.
+
+    endSession();
+
+    changePage(lostFoundRoomPage, "forward");
+
+}
+
+
+// Back returns to Login.
+
+document.getElementById("lostFoundRoomBackButton")
+    .addEventListener("click", () => {
+
+        changePage(loginPage, "back");
+
+    });
+
+
+/* =========================================
+   10. BACK NAVIGATION
+========================================= */
+
+function backToHome() {
+
+    changePage(homePage, "back");
+
+}
+
+
+// Reservation page.
+
+document.getElementById("studentBackArrow")
+    .addEventListener("click", backToHome);
+
+document.getElementById("studentBackButton")
+    .addEventListener("click", backToHome);
+
+
+// My reservations page.
+
+document.getElementById("myReservationsBackButton")
+    .addEventListener("click", backToHome);
+
+
+/* =========================================
+   11. RESERVATION FORM REFERENCES
+========================================= */
+
+const studentForm = document.getElementById("studentForm");
+const dateInput = document.getElementById("reservationDate");
+const timeFromInput = document.getElementById("timeFrom");
+const timeTillInput = document.getElementById("timeTill");
+const seatCountInput = document.getElementById("seatCount");
+const roomIdSearch = document.getElementById("roomIdSearch");
+const roomResults = document.getElementById("roomResults");
+const resultCount = document.getElementById("resultCount");
+const selectionStatus = document.getElementById("selectionStatus");
+const confirmButton = document.getElementById("confirmButton");
+const durationHint = document.getElementById("durationHint");
+const ghostHint = document.getElementById("ghostHint");
+
+
+/* =========================================
+   12. DATE AND TIME HELPERS
+========================================= */
+
+function localDateString(date) {
+
+    const year = date.getFullYear();
+
+    const month = String(date.getMonth() + 1)
+        .padStart(2, "0");
+
+    const day = String(date.getDate())
+        .padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+}
+
+
+function formatDate(dateString) {
+
+    const date = new Date(`${dateString}T12:00:00`);
+
+    return date.toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric"
+    });
+
+}
+
+
+function timeToMinutes(timeString) {
+
+    const parts = timeString.split(":");
+
+    const hours = Number(parts[0]);
+    const minutes = Number(parts[1]);
+
+    return hours * 60 + minutes;
+
+}
+
+
+function minutesToTime(totalMinutes) {
+
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+
+    return (
+        `${String(hours).padStart(2, "0")}:` +
+        `${String(minutes).padStart(2, "0")}`
+    );
+
+}
+
+
+/*
+   "24:00" is the midnight that ends a day (the server writes it that way,
+   and it is what a "till 00:00" means). It is shown as 00:00.
+*/
+
+function displayTime(timeString) {
+
+    return timeString === "24:00" ? "00:00" : timeString;
+
+}
+
+
+function percentText(fraction) {
+
+    return `${Math.round(fraction * 100)}%`;
+
+}
+
+
+function clockTime(isoString) {
+
+    return new Date(isoString).toLocaleTimeString("en-GB", {
+        hour: "2-digit",
+        minute: "2-digit"
+    });
+
+}
+
+
+// Do not allow the user to select a date in the past.
+
+dateInput.min = localDateString(new Date(nowMs()));
+
+
+/* =========================================
+   13. ROOM AVAILABILITY SETTINGS
+========================================= */
+
+/*
+   The opening hours, the longest reservation and the
+   ghost reservation times are decided by the server.
+   These are the values used until the server answers.
+
+   Every room is generally available between the opening
+   and closing time. The reservations of a room are removed
+   from this period (see getFreeIntervals).
+*/
+
+let ROOM_OPENING_TIME = "07:00";
+let ROOM_CLOSING_TIME = "00:00";
+let MAX_RESERVATION_DURATION_MINUTES = 4 * 60;
+let GHOST_WINDOW_MINUTES = 15;
+let GHOST_CANCEL_MINUTES = 5;
+let GHOST_THRESHOLD = 0.4;
+let CANCEL_THRESHOLD = 0.1;
+
+
+// A closing time of 00:00 means midnight, the end of the day.
+
+function getClosingMinutes() {
+
+    const minutes = timeToMinutes(ROOM_CLOSING_TIME);
+
+    return minutes === 0 ? 24 * 60 : minutes;
+
+}
+
+
+function applyServerSettings(data) {
+
+    ROOM_OPENING_TIME = data.opening;
+    ROOM_CLOSING_TIME = data.closing;
+    MAX_RESERVATION_DURATION_MINUTES = data.maxMinutes;
+    GHOST_WINDOW_MINUTES = data.ghostWindowMinutes;
+    GHOST_CANCEL_MINUTES = data.ghostCancelMinutes;
+    GHOST_THRESHOLD = data.ghostThreshold;
+    CANCEL_THRESHOLD = data.cancelThreshold;
+
+    serverOffset = Date.parse(data.now) - Date.now();
+
+    const hours = MAX_RESERVATION_DURATION_MINUTES / 60;
+
+    durationHint.textContent =
+        `Maximum reservation duration: ${hours} hours. ` +
+        `Open ${displayTime(ROOM_OPENING_TIME)}–${displayTime(ROOM_CLOSING_TIME)}.`;
+
+    ghostHint.textContent =
+        `Rooms with a sensor: if the average presence in the first ` +
+        `${GHOST_WINDOW_MINUTES} min is below ${percentText(GHOST_THRESHOLD)}, ` +
+        `the booking is marked as a ghost reservation. If it stays ` +
+        `below ${percentText(CANCEL_THRESHOLD)} for ${GHOST_CANCEL_MINUTES} ` +
+        `more min, it is cancelled.`;
+
+}
+
+
+/* =========================================
+   14. ROOMS AND THEIR RESERVATIONS
+========================================= */
+
+/*
+   rooms comes from the server for one date:
+
+   { id, capacity, hasSensor, busy: [{ from, till }] }
+
+   busy lists the reserved times of that room on that date.
+   The user does not see who reserved them.
+*/
+
+let rooms = [];
+let roomsDate = null;
+let availabilityRequest = 0;
+let availabilityTimer = null;
+let availabilityError = null;
+
+
+async function refreshAvailability() {
+
+    const date = getSearchParameters().date;
+    const request = ++availabilityRequest;
+
+    try {
+
+        const data = await api(
+            "GET",
+            `/api/resources?date=${encodeURIComponent(date)}`
+        );
+
+        // A newer request was started meanwhile.
+        if (request !== availabilityRequest) {
+            return;
+        }
+
+        applyServerSettings(data);
+
+        rooms = data.resources.filter(
+            resource => resource.type === "room"
+        );
+
+        roomsDate = date;
+        availabilityError = null;
+
+    } catch (error) {
+
+        if (request !== availabilityRequest) {
+            return;
+        }
+
+        availabilityError = error.message;
+        roomsDate = null;
+
+    }
+
+    updateRoomSearch();
+
+}
+
+
+function scheduleAvailabilityRefresh() {
+
+    clearTimeout(availabilityTimer);
+
+    availabilityTimer = setTimeout(refreshAvailability, 150);
+
+}
+
+
+/* =========================================
+   15. SEARCH STATE
+========================================= */
+
+let selectedResultKey = null;
+
+let selectedRoomEntry = null;
+
+let currentResults = [];
+
+
+function getSearchParameters() {
+
+    const today = localDateString(new Date(nowMs()));
+
+    return {
+
+        roomId: roomIdSearch.value.trim().toLowerCase(),
+
+        // If no date is selected, assume today.
+        date: dateInput.value || today,
+
+        // These are optional. A "till 00:00" is the midnight that ends the day.
+        from: timeFromInput.value,
+        till: timeTillInput.value === "00:00"
+            ? "24:00"
+            : timeTillInput.value,
+
+        // Seat count is optional.
+        seats: seatCountInput.value.trim() !== ""
+            ? Number(seatCountInput.value)
+            : null
+
+    };
+
+}
+
+
+/* =========================================
+   16. CURRENT TIME
+========================================= */
+
+/*
+   If the selected date is today, the system
+   does not offer times earlier than the current time.
+
+   The current time is rounded up to the next minute
+   when necessary.
+*/
+
+function getCurrentTimeInMinutes() {
+
+    const now = new Date(nowMs());
+
+    let minutes =
+        now.getHours() * 60 + now.getMinutes();
+
+    if (now.getSeconds() > 0) {
+        minutes++;
+    }
+
+    return minutes;
+
+}
+
+
+function getEarliestAllowedTime(dateString) {
+
+    const openingMinutes =
+        timeToMinutes(ROOM_OPENING_TIME);
+
+    const today =
+        localDateString(new Date(nowMs()));
+
+
+    if (dateString === today) {
+
+        return Math.max(
+            openingMinutes,
+            getCurrentTimeInMinutes()
+        );
+
+    }
+
+
+    // Future dates start at the opening time.
+
+    return openingMinutes;
+
+}
+
+
+/* =========================================
+   17. CALCULATE FREE ROOM INTERVALS
+========================================= */
+
+/*
+   This function calculates the actual remaining
+   availability of one room on one date.
+
+   It starts with the opening hours, for example:
+
+   07:00 - 22:00
+
+   Then removes every existing reservation.
+
+   Example:
+
+   Reservations:
+   15:15 - 18:00
+   19:00 - 22:00
+
+   Result:
+
+   07:00 - 15:15
+   18:00 - 19:00
+
+   The user does not see the reservations themselves.
+   The user sees only the remaining available periods.
+*/
+
+function getFreeIntervals(room, dateString) {
+
+    const roomOpening =
+        timeToMinutes(ROOM_OPENING_TIME);
+
+    const roomClosing = getClosingMinutes();
+
+
+    // For today, do not offer times in the past.
+
+    const opening = getEarliestAllowedTime(dateString);
+
+    const closing = roomClosing;
+
+
+    if (opening >= closing) {
+        return [];
+    }
+
+
+    // The reserved times of this room on this date.
+
+    const roomReservations = room.busy
+        .map(reservation => ({
+
+            from: timeToMinutes(reservation.from),
+            till: timeToMinutes(reservation.till)
+
+        }))
+        .filter(reservation =>
+            Number.isFinite(reservation.from) &&
+            Number.isFinite(reservation.till) &&
+            reservation.till > reservation.from
+        )
+        .sort((a, b) => a.from - b.from);
+
+
+    const freeIntervals = [];
+
+    let cursor = opening;
+
+
+    // Subtract reservations one by one.
+
+    for (const reservation of roomReservations) {
+
+        const reservedFrom = Math.max(
+            roomOpening,
+            reservation.from
+        );
+
+        const reservedTill = Math.min(
+            roomClosing,
+            reservation.till
+        );
+
+
+        // Reservation is outside the room's opening period.
+
+        if (
+            reservedTill <= opening ||
+            reservedFrom >= closing
+        ) {
+            continue;
+        }
+
+
+        // There is free time before this reservation.
+
+        if (reservedFrom > cursor) {
+
+            freeIntervals.push({
+
+                from: cursor,
+                till: reservedFrom
+
+            });
+
+        }
+
+
+        // Move the cursor past the reservation.
+
+        cursor = Math.max(cursor, reservedTill);
+
+
+        if (cursor >= closing) {
+            break;
+        }
+
+    }
+
+
+    // Add the remaining free time until closing.
+
+    if (cursor < closing) {
+
+        freeIntervals.push({
+
+            from: cursor,
+            till: closing
+
+        });
+
+    }
+
+
+    return freeIntervals;
+
+}
+
+
+/* =========================================
+   18. CREATE A RESERVATION CANDIDATE
+========================================= */
+
+/*
+   The user's time fields describe the desired
+   reservation boundaries.
+
+   Both fields entered:
+   Use the exact requested interval.
+
+   Only Time from entered:
+   Use that start and the highest available end,
+   but never more than the maximum duration.
+
+   Only Time till entered:
+   Use that end and the lowest available start
+   that allows the maximum duration.
+
+   Neither entered:
+   Use the earliest available time and reserve
+   up to the maximum duration or until the next reservation.
+
+   In every case, the whole interval must fit
+   inside one continuous free interval.
+*/
+
+function createReservationCandidate(
+    freeInterval,
+    filters
+) {
+
+    const freeFrom = freeInterval.from;
+    const freeTill = freeInterval.till;
+
+    const hasFrom = Boolean(filters.from);
+    const hasTill = Boolean(filters.till);
+
+    let candidateFrom;
+    let candidateTill;
+
+
+    // Both time boundaries specified.
+
+    if (hasFrom && hasTill) {
+
+        candidateFrom = timeToMinutes(filters.from);
+        candidateTill = timeToMinutes(filters.till);
+
+    }
+
+
+    // Only Time from specified.
+
+    else if (hasFrom) {
+
+        candidateFrom = timeToMinutes(filters.from);
+
+
+        // The requested start must be inside this free interval.
+
+        if (
+            candidateFrom < freeFrom ||
+            candidateFrom >= freeTill
+        ) {
+            return null;
+        }
+
+
+        candidateTill = Math.min(
+            freeTill,
+            candidateFrom + MAX_RESERVATION_DURATION_MINUTES
+        );
+
+    }
+
+
+    // Only Time till specified.
+
+    else if (hasTill) {
+
+        candidateTill = timeToMinutes(filters.till);
+
+
+        // The requested end must be inside this free interval.
+
+        if (
+            candidateTill <= freeFrom ||
+            candidateTill > freeTill
+        ) {
+            return null;
+        }
+
+
+        // Select the earliest start allowed by the
+        // maximum duration and this free interval.
+
+        candidateFrom = Math.max(
+            freeFrom,
+            candidateTill - MAX_RESERVATION_DURATION_MINUTES
+        );
+
+    }
+
+
+    // Neither time boundary specified.
+
+    else {
+
+        // Start at the earliest available time.
+
+        candidateFrom = freeFrom;
+
+
+        // Use the available time, but never exceed the maximum.
+
+        candidateTill = Math.min(
+            freeTill,
+            candidateFrom + MAX_RESERVATION_DURATION_MINUTES
+        );
+
+    }
+
+
+    // The full interval must fit inside the free period.
+
+    if (
+        candidateFrom < freeFrom ||
+        candidateTill > freeTill ||
+        candidateTill <= candidateFrom
+    ) {
+        return null;
+    }
+
+
+    // The reservation must never exceed the maximum duration.
+
+    const duration =
+        candidateTill - candidateFrom;
+
+    if (duration > MAX_RESERVATION_DURATION_MINUTES) {
+        return null;
+    }
+
+
+    return {
+
+        from: minutesToTime(candidateFrom),
+        till: minutesToTime(candidateTill)
+
+    };
+
+}
+
+
+/* =========================================
+   19. SEARCH FILTER VALIDATION
+========================================= */
+
+function validateSearchFilters(filters) {
+
+    // Validate seat count if entered.
+
+    if (
+        filters.seats !== null &&
+        (
+            !Number.isInteger(filters.seats) ||
+            filters.seats < 1 ||
+            filters.seats > 100
+        )
+    ) {
+
+        return "Enter a valid number of seats.";
+
+    }
+
+
+    // Validate time order if both boundaries are entered.
+
+    if (
+        filters.from &&
+        filters.till &&
+        filters.from >= filters.till
+    ) {
+
+        return "Time till must be later than time from.";
+
+    }
+
+
+    // Validate maximum reservation duration.
+
+    if (filters.from && filters.till) {
+
+        const duration =
+            timeToMinutes(filters.till) -
+            timeToMinutes(filters.from);
+
+        if (duration > MAX_RESERVATION_DURATION_MINUTES) {
+
+            return `Maximum reservation duration is ${MAX_RESERVATION_DURATION_MINUTES / 60} hours. Please shorten your requested time.`;
+
+        }
+
+    }
+
+
+    return null;
+
+}
+
+
+/* =========================================
+   20. ROOM SEARCH
+========================================= */
+
+function updateRoomSearch() {
+
+    // The rooms are only known after logging in.
+
+    if (!sessionToken) {
+        return;
+    }
+
+    const filters = getSearchParameters();
+
+
+    // Validate search fields.
+
+    const validationMessage =
+        validateSearchFilters(filters);
+
+    if (validationMessage) {
+
+        showEmptyResults(validationMessage);
+
+        setMessage(selectionStatus, validationMessage, true);
+
+        setMiniMapAvailability(null);
+
+        return;
+
+    }
+
+
+    // The room data belongs to one date. Load it first.
+
+    if (roomsDate !== filters.date) {
+
+        setMiniMapAvailability(null);
+
+        if (availabilityError) {
+
+            showEmptyResults(availabilityError);
+
+            return;
+
+        }
+
+        showEmptyResults("Loading available rooms...");
+
+        scheduleAvailabilityRefresh();
+
+        return;
+
+    }
+
+
+    const results = [];
+
+    // The rooms that are free for the requested date and time,
+    // whatever the room ID and seat filters say. The mini map
+    // shows every other room as reserved.
+
+    const availableRoomIds = new Set();
+
+
+    // Check each room.
+
+    rooms.forEach(room => {
+
+
+        // Calculate remaining availability for this room
+        // on the selected date.
+
+        const freeIntervals =
+            getFreeIntervals(room, filters.date);
+
+
+        // Each separate free period can produce
+        // one selectable reservation candidate.
+
+        const candidates = [];
+
+        freeIntervals.forEach(freeInterval => {
+
+            const candidate =
+                createReservationCandidate(
+                    freeInterval,
+                    filters
+                );
+
+
+            // This free period cannot satisfy the request.
+
+            if (candidate) {
+                candidates.push({ freeInterval, candidate });
+            }
+
+        });
+
+        if (candidates.length > 0) {
+            availableRoomIds.add(room.id);
+        }
+
+
+        // Room ID filter.
+
+        if (
+            filters.roomId &&
+            !room.id.toLowerCase().includes(filters.roomId)
+        ) {
+            return;
+        }
+
+
+        // Seat capacity filter.
+
+        if (
+            filters.seats !== null &&
+            room.capacity < filters.seats
+        ) {
+            return;
+        }
+
+
+        candidates.forEach(({ freeInterval, candidate }) => {
+
+            const slot = {
+
+                date: filters.date,
+
+                from: candidate.from,
+
+                till: candidate.till
+
+            };
+
+
+            results.push({
+
+                room,
+
+                slot,
+
+                freeInterval,
+
+                key:
+                    `${room.id}|${slot.date}|${slot.from}|${slot.till}`,
+
+                bookable: true
+
+            });
+
+        });
+
+    });
+
+
+    // Sort by room ID and then by available start time.
+
+    results.sort((a, b) => {
+
+        const roomCompare =
+            a.room.id.localeCompare(b.room.id);
+
+        if (roomCompare !== 0) {
+            return roomCompare;
+        }
+
+        return a.slot.from.localeCompare(b.slot.from);
+
+    });
+
+
+    // Clear selection if it is no longer available.
+
+    if (
+        selectedResultKey &&
+        !results.some(item => item.key === selectedResultKey)
+    ) {
+
+        selectedResultKey = null;
+        selectedRoomEntry = null;
+
+        setMessage(
+            selectionStatus,
+            "Previous room selection cleared."
+        );
+
+    }
+
+
+    currentResults = results;
+
+    renderRoomResults(results);
+
+    setMiniMapAvailability(availableRoomIds);
+
+}
+
+
+/* =========================================
+   21. DISPLAY EMPTY RESULTS
+========================================= */
+
+function showEmptyResults(message) {
+
+    currentResults = [];
+
+    selectedResultKey = null;
+    selectedRoomEntry = null;
+
+    updateMiniMapSelection();
+
+    roomResults.replaceChildren();
+
+    resultCount.textContent = "0";
+
+    const empty = document.createElement("div");
+
+    empty.className = "empty-message";
+    empty.textContent = message;
+
+    roomResults.appendChild(empty);
+
+}
+
+
+/* =========================================
+   22. SELECT / DESELECT A ROOM
+========================================= */
+
+function selectRoom(entry) {
+
+    if (selectedResultKey === entry.key) {
+
+        selectedResultKey = null;
+        selectedRoomEntry = null;
+
+        setMessage(selectionStatus, "Room selection cleared.");
+
+    } else {
+
+        selectedResultKey = entry.key;
+        selectedRoomEntry = entry;
+
+        setMessage(
+            selectionStatus,
+            `Selected ${entry.room.id}: ${displayTime(entry.slot.from)}–${displayTime(entry.slot.till)}`
+        );
+
+    }
+
+
+    // Update highlighting.
+
+    document.querySelectorAll(".room-row")
+        .forEach(row => {
+
+            const isSelected =
+                row.dataset.key === selectedResultKey;
+
+            row.classList.toggle(
+                "selected",
+                isSelected
+            );
+
+            row.setAttribute(
+                "aria-pressed",
+                isSelected ? "true" : "false"
+            );
+
+        });
+
+
+    // The same room is yellow on the mini map.
+
+    updateMiniMapSelection();
+
+}
+
+
+/* =========================================
+   23. RENDER AVAILABLE ROOMS
+========================================= */
+
+/*
+   When the user changes "Time from" or "Time till", the
+   proposed time of every room that is still listed but now
+   shows a different time flares up in yellow-orange.
+
+   The list is rebuilt on every change, so the start of each
+   flare is remembered and a rebuilt row continues it.
+*/
+
+const ROOM_TIME_FLARE_MS = 1400;
+
+let flareRoomTimes = false;
+
+// Proposed intervals (result keys) of the last list, per room ID.
+let shownRoomTimes = new Map();
+
+// When the flare of a result started (milliseconds).
+const roomTimeFlares = new Map();
+
+
+function renderRoomResults(results) {
+
+    const flare = flareRoomTimes;
+
+    flareRoomTimes = false;
+
+    updateMiniMapSelection();
+
+    roomResults.replaceChildren();
+
+    resultCount.textContent = String(results.length);
+
+
+    if (results.length === 0) {
+
+        const empty = document.createElement("div");
+
+        empty.className = "empty-message";
+
+        empty.textContent =
+            "No available room can fit your requested time.";
+
+        roomResults.appendChild(empty);
+
+        return;
+
+    }
+
+
+    const now = performance.now();
+
+    results.forEach(entry => {
+
+        const before = shownRoomTimes.get(entry.room.id);
+
+        if (flare && before && !before.has(entry.key)) {
+            roomTimeFlares.set(entry.key, now);
+        }
+
+    });
+
+    shownRoomTimes = new Map();
+
+    results.forEach(entry => {
+
+        if (!shownRoomTimes.has(entry.room.id)) {
+            shownRoomTimes.set(entry.room.id, new Set());
+        }
+
+        shownRoomTimes.get(entry.room.id).add(entry.key);
+
+    });
+
+
+    results.forEach(entry => {
+
+        const room = entry.room;
+        const slot = entry.slot;
+
+        const row = document.createElement("div");
+
+        row.className = "room-row";
+        row.dataset.key = entry.key;
+
+        row.setAttribute("role", "button");
+        row.setAttribute("tabindex", "0");
+
+
+        if (entry.key === selectedResultKey) {
+            row.classList.add("selected");
+        }
+
+        row.setAttribute(
+            "aria-pressed",
+            entry.key === selectedResultKey ? "true" : "false"
+        );
+
+
+        // Room information.
+
+        const info = document.createElement("div");
+
+        info.className = "room-information";
+
+
+        // Room header: Room ID on the left,
+        // proposed reservation time on the right.
+
+        const header = document.createElement("div");
+
+        header.className = "room-header";
+
+
+        const roomName = document.createElement("div");
+
+        roomName.className = "room-name";
+        roomName.textContent = room.id;
+
+
+        const roomTime = document.createElement("div");
+
+        roomTime.className = "room-time-range";
+
+        roomTime.textContent =
+            `${displayTime(slot.from)} – ${displayTime(slot.till)}`;
+
+
+        // Continue (or start) the flare of a changed time.
+
+        const flareStart = roomTimeFlares.get(entry.key);
+
+        if (flareStart !== undefined) {
+
+            const elapsed = now - flareStart;
+
+            if (elapsed < ROOM_TIME_FLARE_MS) {
+
+                roomTime.classList.add("flare");
+
+                roomTime.style.animationDelay = `${-elapsed}ms`;
+
+            } else {
+
+                roomTimeFlares.delete(entry.key);
+
+            }
+
+        }
+
+
+        header.append(
+            roomName,
+            roomTime
+        );
+
+
+        // Date.
+
+        const roomDate = document.createElement("div");
+
+        roomDate.className = "room-date";
+
+        roomDate.textContent =
+            `Date: ${formatDate(slot.date)}`;
+
+
+        // Room capacity and occupancy sensor.
+
+        const capacity = document.createElement("div");
+
+        capacity.className = "room-capacity";
+
+        capacity.textContent =
+            `Capacity: ${room.capacity} seats` +
+            (room.hasSensor ? " · occupancy sensor" : "");
+
+
+        info.append(
+            header,
+            roomDate,
+            capacity
+        );
+
+
+        // Location / selection button.
+
+        const locationButton = document.createElement("button");
+
+        locationButton.type = "button";
+        locationButton.className = "room-location";
+        locationButton.textContent = "⌖";
+
+        locationButton.title =
+            `Select room ${room.id}`;
+
+
+        locationButton.addEventListener("click", event => {
+
+            event.stopPropagation();
+
+            selectRoom(entry);
+
+        });
+
+
+        // Click the room row.
+
+        row.addEventListener("click", () => {
+            selectRoom(entry);
+        });
+
+
+        // Keyboard selection.
+
+        row.addEventListener("keydown", event => {
+
+            if (
+                event.key === "Enter" ||
+                event.key === " "
+            ) {
+
+                event.preventDefault();
+
+                selectRoom(entry);
+
+            }
+
+        });
+
+
+        row.append(
+            info,
+            locationButton
+        );
+
+        roomResults.appendChild(row);
+
+    });
+
+}
+
+
+/* =========================================
+   24. LIVE SEARCH EVENTS
+========================================= */
+
+// Changing the requested time makes the listed times flare up.
+// (Registered first, so the flag is set before the list is rebuilt.)
+
+[
+    timeFromInput,
+    timeTillInput
+
+].forEach(input => {
+
+    const markTimeChanged = () => {
+        flareRoomTimes = true;
+    };
+
+    input.addEventListener("input", markTimeChanged);
+
+    input.addEventListener("change", markTimeChanged);
+
+});
+
+
+[
+    roomIdSearch,
+    dateInput,
+    timeFromInput,
+    timeTillInput,
+    seatCountInput
+
+].forEach(input => {
+
+    input.addEventListener("input", updateRoomSearch);
+
+    input.addEventListener("change", updateRoomSearch);
+
+});
+
+
+/* =========================================
+   25. MINI MAP EXPAND / COLLAPSE
+========================================= */
+
+function setupMapToggle(mapId, buttonId) {
+
+    const map = document.getElementById(mapId);
+    const button = document.getElementById(buttonId);
+
+    let isExpanded = false;
+
+
+    function toggleMapSize() {
+
+        isExpanded = !isExpanded;
+
+        map.classList.toggle(
+            "expanded",
+            isExpanded
+        );
+
+        button.textContent =
+            isExpanded ? "−" : "+";
+
+        button.setAttribute(
+            "aria-expanded",
+            isExpanded ? "true" : "false"
+        );
+
+    }
+
+
+    button.addEventListener(
+        "click",
+        toggleMapSize
+    );
+
+
+    return function resetMap() {
+
+        isExpanded = false;
+
+        map.classList.remove("expanded");
+
+        button.textContent = "+";
+
+        button.setAttribute(
+            "aria-expanded",
+            "false"
+        );
+
+    };
+
+}
+
+
+const resetMapToggles = [
+
+    setupMapToggle(
+        "mapPlaceholder",
+        "mapExpandButton"
+    ),
+
+    setupMapToggle(
+        "lostMapPlaceholder",
+        "lostMapExpandButton"
+    ),
+
+    setupMapToggle(
+        "foundMapPlaceholder",
+        "foundMapExpandButton"
+    )
+
+];
+
+
+/* =========================================
+   26. BOOK A ROOM
+========================================= */
+
+/*
+   The server makes the final decision: it checks the
+   opening hours, the maximum duration, whether the room
+   is available and not reserved by someone else, and
+   the number of seats.
+*/
+
+studentForm.addEventListener("submit", async event => {
+
+    event.preventDefault();
+
+
+    // Search fields are optional.
+    // Validate only values that the user entered.
+
+    if (!studentForm.reportValidity()) {
+        return;
+    }
+
+
+    if (!currentUser) {
+
+        setMessage(
+            selectionStatus,
+            "Please log in again before making a reservation.",
+            true
+        );
+
+        return;
+
+    }
+
+
+    const filters = getSearchParameters();
+
+
+    // Validate the search requirements.
+
+    const validationMessage =
+        validateSearchFilters(filters);
+
+    if (validationMessage) {
+
+        setMessage(selectionStatus, validationMessage, true);
+
+        return;
+
+    }
+
+
+    // A selected room interval is required.
+
+    if (!selectedRoomEntry || !selectedResultKey) {
+
+        setMessage(
+            selectionStatus,
+            "Please select an available room first.",
+            true
+        );
+
+        return;
+
+    }
+
+
+    const room = selectedRoomEntry.room;
+    const slot = selectedRoomEntry.slot;
+
+
+    // Check room capacity if a seat count was entered.
+
+    if (
+        filters.seats !== null &&
+        room.capacity < filters.seats
+    ) {
+
+        setMessage(
+            selectionStatus,
+            "This room does not have enough seats.",
+            true
+        );
+
+        return;
+
+    }
+
+
+    // Ensure the selected slot still matches the entered filters.
+
+    if (
+        slot.date !== filters.date ||
+        (filters.from && slot.from < filters.from) ||
+        (filters.till && slot.till > filters.till)
+    ) {
+
+        setMessage(
+            selectionStatus,
+            "The selected interval no longer matches your search.",
+            true
+        );
+
+        updateRoomSearch();
+
+        return;
+
+    }
+
+
+    confirmButton.disabled = true;
+
+    try {
+
+        await api("POST", "/api/reservations", {
+
+            resourceId: room.id,
+
+            date: slot.date,
+
+            from: slot.from,
+
+            till: slot.till,
+
+            // User's requested number of seats.
+            // Can be null because seat input is optional.
+            seats: filters.seats
+
+        });
+
+    } catch (error) {
+
+        setMessage(selectionStatus, error.message, true);
+
+        // The room list may be out of date.
+        refreshAvailability();
+
+        confirmButton.disabled = false;
+
+        return;
+
+    }
+
+    confirmButton.disabled = false;
+
+
+    selectedResultKey = null;
+    selectedRoomEntry = null;
+
+    updateMiniMapSelection();
+
+    setMessage(selectionStatus, "");
+
+
+    // Refresh availability: the reserved interval will
+    // disappear from the list.
+
+    refreshAvailability();
+
+
+    // Refresh the user's reservation list.
+
+    await loadMyReservations();
+
+
+    // Go directly to My Reservations.
+
+    changePage(myReservationsPage, "forward");
+
+});
+
+
+/* =========================================
+   27. MY RESERVATIONS PAGE
+========================================= */
+
+const myReservationsList =
+    document.getElementById("myReservationsList");
+
+const myReservationCount =
+    document.getElementById("myReservationCount");
+
+const myReservationsMessage =
+    document.getElementById("myReservationsMessage");
+
+let myReservations = [];
+
+
+async function loadMyReservations() {
+
+    if (!sessionToken) {
+        return;
+    }
+
+    try {
+
+        const data = await api("GET", "/api/me/reservations");
+
+        myReservations = data.reservations;
+
+    } catch (error) {
+
+        if (error.status !== 401) {
+            setMessage(myReservationsMessage, error.message, true);
+        }
+
+        return;
+
+    }
+
+    renderMyReservations();
+
+}
+
+
+/*
+   What the status line of a reservation says.
+   Ghost reservation: a sensor board in the room did not
+   detect a person, so the reservation was marked. It is
+   cancelled automatically a little later.
+*/
+
+function describeReservationStatus(reservation) {
+
+    const badge = document.createElement("span");
+    badge.className = "status-badge";
+
+    const text = document.createElement("span");
+
+    const monitoring = reservation.monitoring;
+
+
+    if (reservation.status === "cancelled") {
+
+        badge.textContent = "CANCELLED";
+
+        text.textContent =
+            "Cancelled. Its time is available again.";
+
+    } else if (reservation.status === "cancelled_ghost") {
+
+        badge.classList.add("ghost");
+        badge.textContent = "CANCELLED";
+
+        text.textContent =
+            "Cancelled automatically: ghost reservation " +
+            "(almost nobody was detected in the room).";
+
+    } else if (reservation.status === "completed") {
+
+        badge.textContent = "ENDED";
+
+        text.textContent = reservation.ghostReservation
+            ? "Finished. It had been marked as a ghost reservation."
+            : "Finished.";
+
+    } else if (reservation.ghostReservation) {
+
+        badge.classList.add("ghost");
+        badge.textContent = "GHOST RESERVATION";
+
+        const checkAtMs = Date.parse(reservation.ghostCancelAt);
+
+        text.textContent =
+            `Little presence in the room (below ${percentText(GHOST_THRESHOLD)} ` +
+            `over ${GHOST_WINDOW_MINUTES} min). ` +
+            (nowMs() < checkAtMs
+                ? `If presence stays below ${percentText(CANCEL_THRESHOLD)} ` +
+                  `until ${clockTime(reservation.ghostCancelAt)}, it will be cancelled.`
+                : "Checking the room once more.");
+
+        if (monitoring && monitoring.samples > 0) {
+
+            text.textContent +=
+                ` Presence since the mark: ${Math.round(monitoring.occupancy * 100)}%.`;
+
+        }
+
+    } else if (monitoring && reservation.inProgress) {
+
+        badge.classList.add("sensor");
+        badge.textContent = "SENSOR";
+
+        if (monitoring.samples > 0) {
+
+            text.textContent =
+                `Presence detected: ${Math.round(monitoring.occupancy * 100)}% ` +
+                `of the time (last ${GHOST_WINDOW_MINUTES} min).`;
+
+        } else if (!monitoring.online) {
+
+            text.textContent = "Waiting for the sensor board.";
+
+        } else {
+
+            text.textContent = "Waiting for sensor data.";
+
+        }
+
+    } else if (monitoring) {
+
+        badge.classList.add("sensor");
+        badge.textContent = "SENSOR";
+
+        text.textContent =
+            "The room's occupancy sensor starts with your reservation.";
+
+    } else {
+
+        return null;
+
+    }
+
+    const status = document.createElement("div");
+
+    status.className = "my-reservation-status";
+
+    status.append(badge, text);
+
+    return status;
+
+}
+
+
+function renderMyReservations() {
+
+    myReservationsList.replaceChildren();
+
+
+    if (!currentUser) {
+
+        myReservationCount.textContent = "0";
+
+        showMyReservationsEmpty(
+            "Please log in to view your reservations."
+        );
+
+        return;
+
+    }
+
+
+    myReservationCount.textContent =
+        String(myReservations.filter(
+            reservation => reservation.status === "active"
+        ).length);
+
+
+    if (myReservations.length === 0) {
+
+        showMyReservationsEmpty(
+            "You have no reservations."
+        );
+
+        return;
+
+    }
+
+
+    myReservations.forEach(reservation => {
+
+        const isActive = reservation.status === "active";
+
+        const row = document.createElement("div");
+
+        row.className = "my-reservation-row";
+
+        if (reservation.ghostReservation && isActive) {
+            row.classList.add("ghost");
+        }
+
+        if (!isActive) {
+            row.classList.add("ended");
+        }
+
+
+        // Reservation details container.
+
+        const main = document.createElement("div");
+
+        main.className = "my-reservation-main";
+
+        const details = document.createElement("div");
+
+        details.className = "my-reservation-details";
+
+
+        // Room ID.
+
+        const roomName = document.createElement("div");
+
+        roomName.className = "my-reservation-room";
+
+        roomName.textContent = reservation.resourceId;
+
+
+        // Date.
+
+        const date = document.createElement("div");
+
+        date.className = "my-reservation-date";
+
+        date.textContent = formatDate(reservation.date);
+
+
+        // Reserved time.
+
+        const time = document.createElement("div");
+
+        time.className = "my-reservation-time";
+
+        time.textContent =
+            `${displayTime(reservation.from)} – ${displayTime(reservation.till)}`;
+
+
+        // Room capacity.
+
+        const seats = document.createElement("div");
+
+        seats.className = "my-reservation-seats";
+
+        seats.textContent =
+            reservation.roomCapacity !== null
+                ? `Capacity: ${reservation.roomCapacity} seats`
+                : "Capacity: —";
+
+
+        details.append(
+            roomName,
+            date,
+            time,
+            seats
+        );
+
+        main.append(details);
+
+
+        // Sensor / ghost reservation status.
+
+        const status = describeReservationStatus(reservation);
+
+        if (status) {
+            main.append(status);
+        }
+
+        row.append(main);
+
+
+        // Cancel button (only for reservations that are still active).
+
+        if (isActive) {
+
+            const cancelButton = document.createElement("button");
+
+            cancelButton.type = "button";
+
+            cancelButton.className =
+                "cancel-reservation-button";
+
+            cancelButton.textContent = "×";
+
+            cancelButton.title =
+                `Cancel reservation for ${reservation.resourceId}`;
+
+            cancelButton.setAttribute(
+                "aria-label",
+                `Cancel reservation for ${reservation.resourceId}`
+            );
+
+
+            cancelButton.addEventListener("click", () => {
+
+                cancelReservation(reservation);
+
+            });
+
+            row.append(cancelButton);
+
+        }
+
+
+        // A cancelled reservation (by the user, or automatically
+        // as a ghost reservation) can be deleted from the list.
+
+        if (
+            reservation.status === "cancelled" ||
+            reservation.status === "cancelled_ghost"
+        ) {
+
+            const deleteButton = document.createElement("button");
+
+            deleteButton.type = "button";
+
+            deleteButton.className =
+                "delete-reservation-button";
+
+            deleteButton.innerHTML =
+                '<svg viewBox="0 0 24 24" fill="none" ' +
+                'stroke="currentColor" stroke-width="2" ' +
+                'stroke-linecap="round" stroke-linejoin="round" ' +
+                'aria-hidden="true">' +
+                '<path d="M3 6h18"/>' +
+                '<path d="M8 6V4h8v2"/>' +
+                '<path d="M6 6l1 14h10l1-14"/>' +
+                '<path d="M10 10v6M14 10v6"/>' +
+                '</svg>';
+
+            deleteButton.title =
+                `Delete cancelled reservation for ${reservation.resourceId} from the list`;
+
+            deleteButton.setAttribute(
+                "aria-label",
+                `Delete cancelled reservation for ${reservation.resourceId} from the list`
+            );
+
+
+            deleteButton.addEventListener("click", () => {
+
+                deleteButton.disabled = true;
+
+                deleteReservationFromList(reservation);
+
+            });
+
+            row.append(deleteButton);
+
+        }
+
+        myReservationsList.appendChild(row);
+
+    });
+
+}
+
+
+function showMyReservationsEmpty(message) {
+
+    const empty = document.createElement("div");
+
+    empty.className = "empty-message";
+
+    empty.textContent = message;
+
+    myReservationsList.appendChild(empty);
+
+}
+
+
+/* =========================================
+   28. CANCEL RESERVATION
+========================================= */
+
+async function cancelReservation(reservation) {
+
+    try {
+
+        await api("DELETE", `/api/reservations/${encodeURIComponent(reservation.id)}`);
+
+    } catch (error) {
+
+        setMessage(myReservationsMessage, error.message, true);
+
+        loadMyReservations();
+
+        return;
+
+    }
+
+    await loadMyReservations();
+
+    // The room list is out of date now: load it again next time.
+
+    roomsDate = null;
+
+    setMessage(
+        myReservationsMessage,
+        `Reservation for ${reservation.resourceId} cancelled. Its time is available again.`
+    );
+
+}
+
+
+/*
+   A cancelled reservation stays in the list, marked as
+   cancelled, until the user deletes it with the trash button.
+*/
+
+async function deleteReservationFromList(reservation) {
+
+    try {
+
+        await api(
+            "DELETE",
+            `/api/me/reservations/${encodeURIComponent(reservation.id)}`
+        );
+
+    } catch (error) {
+
+        setMessage(myReservationsMessage, error.message, true);
+
+        loadMyReservations();
+
+        return;
+
+    }
+
+    await loadMyReservations();
+
+    setMessage(
+        myReservationsMessage,
+        `Cancelled reservation for ${reservation.resourceId} deleted from the list.`
+    );
+
+}
+
+
+/* =========================================
+   29. LOST AND FOUND REPORTS
+========================================= */
+
+/*
+   A "lost" report is sent to the server as a lost item request,
+   a "found" report as a found item that the staff of the room
+   look after. The server keeps both.
+*/
+
+const reportConfigs = {
+
+    lost: {
+
+        form: document.getElementById("lostReportForm"),
+
+        dateInput: document.getElementById("lostDate"),
+
+        timeInput: document.getElementById("lostTime"),
+
+        descriptionInput:
+            document.getElementById("lostDescription"),
+
+        roomSearch: document.getElementById("lostRoomSearch"),
+
+        roomResults: document.getElementById("lostRoomResults"),
+
+        roomCount: document.getElementById("lostRoomCount"),
+
+        roomStatus: document.getElementById("lostRoomStatus"),
+
+        message: document.getElementById("lostReportMessage"),
+
+        confirmButton:
+            document.getElementById("lostReportConfirmButton"),
+
+        reportType: "lost"
+
+    },
+
+
+    found: {
+
+        form: document.getElementById("foundReportForm"),
+
+        dateInput: document.getElementById("foundDate"),
+
+        timeInput: document.getElementById("foundTime"),
+
+        descriptionInput:
+            document.getElementById("foundDescription"),
+
+        roomSearch: document.getElementById("foundRoomSearch"),
+
+        roomResults: document.getElementById("foundRoomResults"),
+
+        roomCount: document.getElementById("foundRoomCount"),
+
+        roomStatus: document.getElementById("foundRoomStatus"),
+
+        message: document.getElementById("foundReportMessage"),
+
+        confirmButton:
+            document.getElementById("foundReportConfirmButton"),
+
+        reportType: "found"
+
+    }
+
+};
+
+
+const selectedReportRooms = {
+
+    lost: null,
+
+    found: null
+
+};
+
+
+// The rooms of the booking system, from the server.
+
+let reportRooms = [];
+
+
+async function loadReportRooms() {
+
+    const today = localDateString(new Date(nowMs()));
+
+    const data = await api(
+        "GET",
+        `/api/resources?date=${encodeURIComponent(today)}`
+    );
+
+    reportRooms = data.resources
+        .filter(resource => resource.type === "room")
+        .map(room => ({ id: room.id }));
+
+}
+
+
+/* =========================================
+   30. LOST AND FOUND REPORT ROOM SEARCH
+========================================= */
+
+function renderReportRooms(type) {
+
+    const config = reportConfigs[type];
+
+    const searchText =
+        config.roomSearch.value.trim().toLowerCase();
+
+
+    // Filter room inventory by Room ID.
+
+    const matchingRooms = reportRooms.filter(room => {
+
+        return room.id.toLowerCase().includes(searchText);
+
+    });
+
+
+    // Clear selection if it is no longer visible.
+
+    if (
+        selectedReportRooms[type] &&
+        !matchingRooms.some(room =>
+            room.id === selectedReportRooms[type].id
+        )
+    ) {
+
+        selectedReportRooms[type] = null;
+
+        setMessage(
+            config.roomStatus,
+            "Previous room selection cleared."
+        );
+
+    }
+
+
+    // The selected room is yellow on the mini map.
+
+    updateMapSelection(type);
+
+
+    config.roomResults.replaceChildren();
+
+    config.roomCount.textContent =
+        String(matchingRooms.length);
+
+
+    if (matchingRooms.length === 0) {
+
+        const empty = document.createElement("div");
+
+        empty.className = "empty-message";
+
+        empty.textContent = "No matching rooms found.";
+
+        config.roomResults.appendChild(empty);
+
+        return;
+
+    }
+
+
+    matchingRooms.forEach(room => {
+
+        const row = document.createElement("div");
+
+        row.className = "room-row report-room-row";
+
+        row.dataset.roomId = room.id;
+
+        row.setAttribute("role", "button");
+        row.setAttribute("tabindex", "0");
+
+
+        const isSelected =
+            selectedReportRooms[type]?.id === room.id;
+
+
+        if (isSelected) {
+            row.classList.add("selected");
+        }
+
+        row.setAttribute(
+            "aria-pressed",
+            isSelected ? "true" : "false"
+        );
+
+
+        // Room information.
+
+        const info = document.createElement("div");
+
+        info.className = "room-information";
+
+
+        const roomName = document.createElement("div");
+
+        roomName.className = "room-name";
+
+        roomName.textContent =
+            `Room ID: ${room.id}`;
+
+
+        info.appendChild(roomName);
+
+
+        // Selection button.
+
+        const selectButton = document.createElement("button");
+
+        selectButton.type = "button";
+
+        selectButton.className = "room-location";
+
+        selectButton.textContent = "⌖";
+
+        selectButton.title =
+            `Select room ${room.id}`;
+
+
+        selectButton.addEventListener("click", event => {
+
+            event.stopPropagation();
+
+            selectReportRoom(type, room);
+
+        });
+
+
+        // Click the room row.
+
+        row.addEventListener("click", () => {
+
+            selectReportRoom(type, room);
+
+        });
+
+
+        // Keyboard selection.
+
+        row.addEventListener("keydown", event => {
+
+            if (
+                event.key === "Enter" ||
+                event.key === " "
+            ) {
+
+                event.preventDefault();
+
+                selectReportRoom(type, room);
+
+            }
+
+        });
+
+
+        row.append(
+            info,
+            selectButton
+        );
+
+        config.roomResults.appendChild(row);
+
+    });
+
+}
+
+
+/* =========================================
+   31. SELECT A ROOM FOR A REPORT
+========================================= */
+
+function selectReportRoom(type, room) {
+
+    const config = reportConfigs[type];
+
+
+    // Clicking an already selected room deselects it.
+
+    if (selectedReportRooms[type]?.id === room.id) {
+
+        selectedReportRooms[type] = null;
+
+        setMessage(config.roomStatus, "Room selection cleared.");
+
+    } else {
+
+        selectedReportRooms[type] = room;
+
+        setMessage(config.roomStatus, `Selected room: ${room.id}`);
+
+    }
+
+
+    renderReportRooms(type);
+
+}
+
+
+/* =========================================
+   32. PREPARE LOST / FOUND REPORT PAGE
+========================================= */
+
+function prepareReportPage(type) {
+
+    const config = reportConfigs[type];
+
+    config.form.reset();
+
+    config.roomSearch.value = "";
+
+    setMessage(config.message, "");
+
+    setMessage(config.roomStatus, "");
+
+    selectedReportRooms[type] = null;
+
+
+    renderReportRooms(type);
+
+
+    // Show the rooms as soon as the server has sent them.
+
+    loadReportRooms()
+        .then(() => renderReportRooms(type))
+        .catch(error => {
+
+            setMessage(config.roomStatus, error.message, true);
+
+        });
+
+}
+
+
+/* =========================================
+   33. SUBMIT LOST / FOUND REPORT
+========================================= */
+
+async function submitItemReport(type, event) {
+
+    event.preventDefault();
+
+    const config = reportConfigs[type];
+
+
+    // Validate date, time and description.
+
+    if (!config.form.reportValidity()) {
+        return;
+    }
+
+
+    if (!sessionToken) {
+
+        setMessage(
+            config.message,
+            "Please log in again before submitting a report.",
+            true
+        );
+
+        return;
+
+    }
+
+
+    const date = config.dateInput.value;
+
+    const time = config.timeInput.value;
+
+    const description =
+        config.descriptionInput.value.trim();
+
+
+    if (!description) {
+
+        setMessage(
+            config.message,
+            "Please describe the item.",
+            true
+        );
+
+        config.descriptionInput.focus();
+
+        return;
+
+    }
+
+
+    // A room must also be selected.
+
+    const selectedRoom =
+        selectedReportRooms[type];
+
+
+    if (!selectedRoom) {
+
+        setMessage(
+            config.roomStatus,
+            "Please select the room where the item was reported.",
+            true
+        );
+
+        return;
+
+    }
+
+
+    setMessage(config.message, "");
+
+    config.confirmButton.disabled = true;
+
+
+    try {
+
+        if (type === "lost") {
+
+            await api("POST", "/api/lost-item-requests", {
+
+                roomId: selectedRoom.id,
+
+                dateOfLoss: date,
+
+                timeOfLoss: time,
+
+                description: description
+
+            });
+
+        } else {
+
+            await api("POST", "/api/lost-items", {
+
+                roomId: selectedRoom.id,
+
+                dateOfFound: date,
+
+                timeOfFound: time,
+
+                description: description
+
+            });
+
+        }
+
+    } catch (error) {
+
+        setMessage(config.message, error.message, true);
+
+        return;
+
+    } finally {
+
+        config.confirmButton.disabled = false;
+
+    }
+
+
+    // Automatically log out and display the location page.
+
+    showLostFoundRoomPage(type);
+
+}
+
+
+/* =========================================
+   34. LOST AND FOUND LIVE SEARCH / SUBMISSION
+========================================= */
+
+Object.keys(reportConfigs).forEach(type => {
+
+    const config = reportConfigs[type];
+
+
+    config.roomSearch.addEventListener(
+        "input",
+        () => renderReportRooms(type)
+    );
+
+
+    config.roomSearch.addEventListener(
+        "change",
+        () => renderReportRooms(type)
+    );
+
+
+    config.form.addEventListener(
+        "submit",
+        event => submitItemReport(type, event)
+    );
+
+});
+
+
+/* =========================================
+   35. MY LOST ITEM REQUESTS
+========================================= */
+
+/*
+   The lost item requests the user has sent. A green circle means
+   the item was found (it was given back to the user), a red circle
+   that it has not been found yet. A request that is not found yet can
+   be cancelled; it then stays in the list, marked as cancelled, until
+   the user deletes it with the trash button.
+*/
+
+const myRequestsList = document.getElementById("myRequestsList");
+
+const myRequestCount = document.getElementById("myRequestCount");
+
+const myRequestsMessage = document.getElementById("myRequestsMessage");
+
+let myLostRequests = [];
+
+// The request whose room is yellow on the map (a click selects it).
+let selectedRequestId = null;
+
+const REQUEST_STATE_TEXT = {
+    found: "Found",
+    open: "Not found yet",
+    cancelled: "Cancelled"
+};
+
+
+async function loadMyLostRequests() {
+
+    if (!sessionToken) {
+        return;
+    }
+
+    try {
+
+        const data = await api("GET", "/api/me/lost-item-requests");
+
+        myLostRequests = data.requests;
+
+    } catch (error) {
+
+        if (error.status !== 401) {
+            setMessage(myRequestsMessage, error.message, true);
+        }
+
+        return;
+
+    }
+
+    renderMyLostRequests();
+
+}
+
+
+function showMyRequestsEmpty(message) {
+
+    const empty = document.createElement("div");
+
+    empty.className = "empty-message";
+
+    empty.textContent = message;
+
+    myRequestsList.appendChild(empty);
+
+}
+
+
+/* A click on a request selects it: the room where the item was lost is
+   yellow on the map. Another click clears the selection. */
+
+function selectLostRequest(requestId) {
+
+    selectedRequestId =
+        selectedRequestId === requestId ? null : requestId;
+
+    myRequestsList.querySelectorAll(".request-row").forEach(row => {
+
+        const isSelected = row.dataset.requestId === selectedRequestId;
+
+        row.classList.toggle("selected", isSelected);
+
+        row.setAttribute("aria-pressed", isSelected ? "true" : "false");
+
+    });
+
+    updateMapSelection("requests");
+
+}
+
+
+function renderMyLostRequests() {
+
+    // A request that is gone (deleted, or another user) is not selected.
+
+    if (!myLostRequests.some(request => request.id === selectedRequestId)) {
+        selectedRequestId = null;
+    }
+
+    updateMapSelection("requests");
+
+    myRequestsList.replaceChildren();
+
+
+    if (!currentUser) {
+
+        myRequestCount.textContent = "0";
+
+        showMyRequestsEmpty("Please log in to view your requests.");
+
+        return;
+
+    }
+
+
+    myRequestCount.textContent =
+        String(myLostRequests.filter(
+            request => request.status !== "cancelled"
+        ).length);
+
+
+    if (myLostRequests.length === 0) {
+
+        showMyRequestsEmpty("You have no requests.");
+
+        return;
+
+    }
+
+
+    myLostRequests.forEach(request => {
+
+        const state = REQUEST_STATE_TEXT[request.status] || request.status;
+
+        const row = document.createElement("div");
+
+        row.className = "request-row";
+
+        row.dataset.requestId = request.id;
+
+        row.setAttribute("role", "button");
+
+        row.setAttribute("tabindex", "0");
+
+        const isSelected = request.id === selectedRequestId;
+
+        row.setAttribute("aria-pressed", isSelected ? "true" : "false");
+
+        if (isSelected) {
+            row.classList.add("selected");
+        }
+
+        if (request.status === "cancelled") {
+            row.classList.add("cancelled");
+        }
+
+
+        // Select the request (not when the cancel or trash button is used).
+
+        row.addEventListener("click", event => {
+
+            if (!event.target.closest("button")) {
+                selectLostRequest(request.id);
+            }
+
+        });
+
+        row.addEventListener("keydown", event => {
+
+            if (
+                (event.key === "Enter" || event.key === " ") &&
+                event.target === row
+            ) {
+
+                event.preventDefault();
+
+                selectLostRequest(request.id);
+
+            }
+
+        });
+
+
+        // Status circle: green = found, red = not found.
+
+        const dot = document.createElement("span");
+
+        dot.className = `request-dot ${request.status}`;
+
+        dot.title = state;
+
+        dot.setAttribute("role", "img");
+
+        dot.setAttribute("aria-label", state);
+
+
+        // Room, date and description.
+
+        const main = document.createElement("div");
+
+        main.className = "request-main";
+
+
+        const title = document.createElement("div");
+
+        title.className = "request-title";
+
+
+        const room = document.createElement("span");
+
+        room.className = "request-room";
+
+        room.textContent = request.roomId;
+
+
+        const when = document.createElement("span");
+
+        when.className = "request-when";
+
+        when.textContent =
+            formatDate(request.dateOfLoss) +
+            (request.timeOfLoss ? ` · ${request.timeOfLoss}` : "");
+
+        title.append(room, when);
+
+
+        const description = document.createElement("div");
+
+        description.className = "request-description";
+
+        description.textContent = request.description;
+
+        description.title = request.description;
+
+
+        const stateLine = document.createElement("div");
+
+        stateLine.className = "request-state";
+
+        stateLine.textContent = state;
+
+
+        main.append(title, description, stateLine);
+
+        row.append(dot, main);
+
+
+        // Cancel button (only while the item has not been found).
+
+        if (request.status === "open") {
+
+            const cancelButton = document.createElement("button");
+
+            cancelButton.type = "button";
+
+            cancelButton.className = "cancel-reservation-button";
+
+            cancelButton.textContent = "×";
+
+            cancelButton.title =
+                `Cancel request for ${request.roomId}`;
+
+            cancelButton.setAttribute(
+                "aria-label",
+                `Cancel request for ${request.roomId}`
+            );
+
+            cancelButton.addEventListener("click", () => {
+
+                cancelButton.disabled = true;
+
+                cancelLostRequest(request);
+
+            });
+
+            row.append(cancelButton);
+
+        }
+
+
+        // A cancelled request can be deleted from the list.
+
+        if (request.status === "cancelled") {
+
+            const deleteButton = document.createElement("button");
+
+            deleteButton.type = "button";
+
+            deleteButton.className = "delete-reservation-button";
+
+            deleteButton.innerHTML =
+                '<svg viewBox="0 0 24 24" fill="none" ' +
+                'stroke="currentColor" stroke-width="2" ' +
+                'stroke-linecap="round" stroke-linejoin="round" ' +
+                'aria-hidden="true">' +
+                '<path d="M3 6h18"/>' +
+                '<path d="M8 6V4h8v2"/>' +
+                '<path d="M6 6l1 14h10l1-14"/>' +
+                '<path d="M10 10v6M14 10v6"/>' +
+                '</svg>';
+
+            deleteButton.title =
+                `Delete cancelled request for ${request.roomId} from the list`;
+
+            deleteButton.setAttribute(
+                "aria-label",
+                `Delete cancelled request for ${request.roomId} from the list`
+            );
+
+            deleteButton.addEventListener("click", () => {
+
+                deleteButton.disabled = true;
+
+                deleteLostRequestFromList(request);
+
+            });
+
+            row.append(deleteButton);
+
+        }
+
+        myRequestsList.appendChild(row);
+
+    });
+
+}
+
+
+async function cancelLostRequest(request) {
+
+    try {
+
+        await api(
+            "DELETE",
+            `/api/lost-item-requests/${encodeURIComponent(request.id)}`
+        );
+
+    } catch (error) {
+
+        setMessage(myRequestsMessage, error.message, true);
+
+        loadMyLostRequests();
+
+        return;
+
+    }
+
+    await loadMyLostRequests();
+
+    setMessage(
+        myRequestsMessage,
+        `Request for ${request.roomId} cancelled.`
+    );
+
+}
+
+
+async function deleteLostRequestFromList(request) {
+
+    try {
+
+        await api(
+            "DELETE",
+            `/api/me/lost-item-requests/${encodeURIComponent(request.id)}`
+        );
+
+    } catch (error) {
+
+        setMessage(myRequestsMessage, error.message, true);
+
+        loadMyLostRequests();
+
+        return;
+
+    }
+
+    await loadMyLostRequests();
+
+    setMessage(
+        myRequestsMessage,
+        `Cancelled request for ${request.roomId} deleted from the list.`
+    );
+
+}
+
+
+/* =========================================
+   36. UNIVERSITY MAP
+========================================= */
+
+/*
+   The floor plan is drawn in six places:
+
+   University Map page
+       every room with what is going on in it now.
+       Free: green. Reserved: blue, with the start and end of the
+       reservation. Ghost: blinks from black to red, with the start and
+       end and the time until the room is free (the reservation ends, or
+       it is cancelled because nobody comes, whichever is first).
+
+   Reservation page (mini map)
+       shows the requested date and time, no ghost rooms: a room that is
+       in the list of available rooms is green, every other room is blue
+       ("reserved"). The room selected in the list is yellow, and a click
+       on a room selects it in the list.
+
+   Lost item and Found item pages (mini maps)
+       rooms have no status. The room selected in the list is yellow, and
+       a click on a room selects it in the list.
+
+   My requests page
+       the room where the item of the selected request was lost is yellow.
+
+   Lost and Found room page
+       the Lost and Found room is yellow.
+
+   Every room shows its own name. A drawing is only redrawn when
+   something changed, so the blinking does not restart.
+
+   The rooms and where they are drawn come from the server without a
+   login (the last page is shown after the automatic logout). Only the
+   University Map page needs the state of the rooms, which needs a login.
+*/
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const UNIVERSITY_MAP_TEXT = "University map will be displayed here";
+
+// Text sizes in drawing units: [font size, line height].
+// "compact" is a small mini map: only the names.
+const MAP_PROFILES = {
+
+    full: {
+        name: [22, 28],
+        info: [14, 20],
+        countdown: [15, 21],
+        corridorLabel: true,
+        legend: ["free", "reserved", "ghost"],
+        caption: ""
+    },
+
+    mini: {
+        name: [28, 36],
+        info: [20, 26],
+        countdown: null,
+        corridorLabel: true,
+        legend: ["free", "reserved", "selected"],
+        caption: "At the requested time:"
+    },
+
+    compact: {
+        name: [42, 52],
+        info: null,
+        countdown: null,
+        corridorLabel: false,
+        legend: null,
+        caption: ""
+    },
+
+    plain: {
+        name: [30, 40],
+        info: null,
+        countdown: null,
+        corridorLabel: true,
+        legend: null,
+        caption: ""
+    }
+
+};
+
+// Server data: the state of every room (needs a login) ...
+let universityMapData = null;
+
+let universityMapRequest = 0;
+
+// ... and the floor plan alone (no login; kept after logging out).
+let floorPlan = null;
+
+let floorPlanLoading = false;
+
+// The rooms that are free for the date and time typed on the Reservation
+// page (null while that is not known): the mini map there shows them as
+// free, every other room as reserved.
+let miniMapAvailableIds = null;
+
+
+function makeMapView(options) {
+
+    return {
+
+        ...options,
+
+        // What is drawn (to redraw only when something changed) and
+        // its "Free in ..." lines that count down.
+        signature: "",
+
+        countdowns: [],
+
+        // What the area shows until there is a floor plan.
+        defaultNodes:
+            [...options.container.childNodes]
+                .map(node => node.cloneNode(true))
+
+    };
+
+}
+
+
+const isExpanded =
+    placeholder => placeholder.classList.contains("expanded");
+
+
+function plainMapRooms(data) {
+
+    return data.rooms.map(room => ({
+        ...room,
+        status: "plain",
+        start: null,
+        end: null,
+        freeAt: null
+    }));
+
+}
+
+
+const miniMapPlaceholder =
+    document.getElementById("mapPlaceholder");
+
+const lostMapPlaceholder =
+    document.getElementById("lostMapPlaceholder");
+
+const foundMapPlaceholder =
+    document.getElementById("foundMapPlaceholder");
+
+
+const mapViews = {
+
+    university: makeMapView({
+        container: document.getElementById("universityMapField"),
+        data: () => universityMapData,
+        rooms: data => data.rooms,
+        profile: () => "full",
+        onRoomClick: null,
+        selectedId: () => null
+    }),
+
+    reservation: makeMapView({
+        container: document.getElementById("miniMapBody"),
+        data: () => floorPlan,
+        rooms: data => miniMapRooms(data),
+        profile: () =>
+            isExpanded(miniMapPlaceholder) ? "mini" : "compact",
+        onRoomClick: roomId => selectRoomFromMap(roomId),
+        selectedId: () =>
+            selectedRoomEntry ? selectedRoomEntry.room.id : null
+    }),
+
+    lost: makeMapView({
+        container: document.getElementById("lostMiniMapBody"),
+        data: () => floorPlan,
+        rooms: plainMapRooms,
+        profile: () =>
+            isExpanded(lostMapPlaceholder) ? "plain" : "compact",
+        onRoomClick: roomId => selectReportRoomFromMap("lost", roomId),
+        selectedId: () =>
+            selectedReportRooms.lost ? selectedReportRooms.lost.id : null
+    }),
+
+    found: makeMapView({
+        container: document.getElementById("foundMiniMapBody"),
+        data: () => floorPlan,
+        rooms: plainMapRooms,
+        profile: () =>
+            isExpanded(foundMapPlaceholder) ? "plain" : "compact",
+        onRoomClick: roomId => selectReportRoomFromMap("found", roomId),
+        selectedId: () =>
+            selectedReportRooms.found ? selectedReportRooms.found.id : null
+    }),
+
+    requests: makeMapView({
+        container: document.getElementById("requestsMapField"),
+        data: () => floorPlan,
+        rooms: plainMapRooms,
+        profile: () => "plain",
+        onRoomClick: null,
+        selectedId: () => selectedRequestRoomId()
+    }),
+
+    location: makeMapView({
+        container: document.getElementById("locationMapField"),
+        data: () => floorPlan,
+        rooms: plainMapRooms,
+        profile: () => "plain",
+        onRoomClick: null,
+        selectedId: () => floorPlan ? floorPlan.lostAndFoundRoom : null
+    })
+
+};
+
+
+function showMapMessage(name, text = null, isError = false) {
+
+    const view = mapViews[name];
+
+    view.container.classList.remove("has-map");
+
+    view.signature = "";
+
+    view.countdowns = [];
+
+
+    // No text: show what the area showed at the start.
+
+    if (text === null) {
+
+        view.container.replaceChildren(
+            ...view.defaultNodes.map(node => node.cloneNode(true))
+        );
+
+        return;
+
+    }
+
+    const message = document.createElement("span");
+
+    message.textContent = text;
+
+    if (isError) {
+        message.className = "map-message-error";
+    }
+
+    view.container.replaceChildren(message);
+
+}
+
+
+function formatCountdown(milliseconds) {
+
+    const total = Math.ceil(milliseconds / 1000);
+
+    const hours = Math.floor(total / 3600);
+
+    const minutes = Math.floor((total % 3600) / 60);
+
+    const seconds = total % 60;
+
+    const two = value => String(value).padStart(2, "0");
+
+    return hours > 0
+        ? `${hours}:${two(minutes)}:${two(seconds)}`
+        : `${two(minutes)}:${two(seconds)}`;
+
+}
+
+
+function updateMapCountdowns() {
+
+    Object.values(mapViews).forEach(view => {
+
+        view.countdowns.forEach(entry => {
+
+            const left = entry.freeAtMs - nowMs();
+
+            entry.element.textContent =
+                left > 0
+                    ? `Free in ${formatCountdown(left)}`
+                    : "Free soon (checking)";
+
+        });
+
+    });
+
+}
+
+
+function svgElement(name, attributes = {}, text = null) {
+
+    const element = document.createElementNS(SVG_NS, name);
+
+    Object.entries(attributes).forEach(([key, value]) => {
+        element.setAttribute(key, String(value));
+    });
+
+    if (text !== null) {
+        element.textContent = text;
+    }
+
+    return element;
+
+}
+
+
+const MAP_STATUS_TEXT = {
+    free: "Free",
+    reserved: "Reserved",
+    ghost: "Ghost reservation",
+    unknown: "",
+    plain: ""
+};
+
+
+/*
+   Draws the floor plan. onRoomClick (optional) makes the rooms
+   clickable. Returns the drawing and its countdown lines.
+*/
+
+function drawFloorPlan(data, profileName, onRoomClick = null) {
+
+    const profile = MAP_PROFILES[profileName];
+
+    const countdowns = [];
+
+
+    const svg = svgElement("svg", {
+        viewBox: `0 0 ${data.width} ${data.height}`,
+        preserveAspectRatio: "xMidYMid meet",
+        role: "group",
+        "aria-label": "Floor plan of the university"
+    });
+
+
+    data.corridors.forEach(corridor => {
+
+        svg.append(svgElement("rect", {
+            class: "map-corridor",
+            x: corridor.x,
+            y: corridor.y,
+            width: corridor.w,
+            height: corridor.h
+        }));
+
+        if (corridor.name && profile.corridorLabel) {
+
+            svg.append(svgElement("text", {
+                class: "map-corridor-label",
+                x: corridor.x + corridor.w / 2,
+                y: corridor.y + corridor.h / 2 + 4
+            }, corridor.name));
+
+        }
+
+    });
+
+
+    data.rooms.forEach(room => {
+
+        const group = svgElement("g", {
+            class: `map-room ${room.status}`,
+            "data-room-id": room.id
+        });
+
+        const hours = room.start
+            ? `${clockTime(room.start)} – ${clockTime(room.end)}`
+            : "";
+
+        const description =
+            [room.id, MAP_STATUS_TEXT[room.status]]
+                .filter(Boolean)
+                .join(": ") +
+            (hours ? `, ${hours}` : "");
+
+        group.append(svgElement("title", {}, description));
+
+        group.append(svgElement("rect", {
+            x: room.x,
+            y: room.y,
+            width: room.w,
+            height: room.h,
+            rx: 6
+        }));
+
+
+        // The room can be clicked (and chosen with the keyboard).
+
+        if (onRoomClick) {
+
+            group.classList.add("clickable");
+
+            group.setAttribute("role", "button");
+
+            group.setAttribute("tabindex", "0");
+
+            group.setAttribute(
+                "aria-label",
+                `${description}. Select this room`
+            );
+
+            group.addEventListener("click", () => {
+                onRoomClick(room.id);
+            });
+
+            group.addEventListener("keydown", event => {
+
+                if (event.key === "Enter" || event.key === " ") {
+
+                    event.preventDefault();
+
+                    onRoomClick(room.id);
+
+                }
+
+            });
+
+        }
+
+
+        // The name of the room, then what is going on in it.
+
+        const lines = [{
+            text: room.id,
+            kind: "name",
+            size: profile.name
+        }];
+
+        if (profile.info) {
+
+            if (MAP_STATUS_TEXT[room.status]) {
+
+                lines.push({
+                    text: MAP_STATUS_TEXT[room.status],
+                    kind: "info",
+                    size: profile.info
+                });
+
+            }
+
+            if (hours) {
+
+                lines.push({
+                    text: hours,
+                    kind: "info",
+                    size: profile.info
+                });
+
+            }
+
+            if (
+                room.status === "ghost" &&
+                room.freeAt &&
+                profile.countdown
+            ) {
+
+                lines.push({
+                    text: "",
+                    kind: "countdown",
+                    size: profile.countdown,
+                    freeAtMs: Date.parse(room.freeAt)
+                });
+
+            }
+
+        }
+
+        const total =
+            lines.reduce((sum, line) => sum + line.size[1], 0);
+
+        let cursor = room.y + (room.h - total) / 2;
+
+        lines.forEach(line => {
+
+            cursor += line.size[1];
+
+            const text = svgElement("text", {
+                class: `map-room-${line.kind}`,
+                x: room.x + room.w / 2,
+                y: cursor - line.size[1] * 0.25
+            }, line.text);
+
+            text.style.fontSize = `${line.size[0]}px`;
+
+            group.append(text);
+
+            if (line.freeAtMs !== undefined) {
+
+                countdowns.push({
+                    element: text,
+                    freeAtMs: line.freeAtMs
+                });
+
+            }
+
+        });
+
+        svg.append(group);
+
+    });
+
+
+    const board = document.createElement("div");
+
+    board.className = "map-board";
+
+    board.append(svg);
+
+
+    if (profile.legend) {
+
+        const legend = document.createElement("div");
+
+        legend.className = "map-legend";
+
+        if (profile.caption) {
+
+            const caption = document.createElement("span");
+
+            caption.className = "map-legend-caption";
+
+            caption.textContent = profile.caption;
+
+            legend.append(caption);
+
+        }
+
+        profile.legend.forEach(status => {
+
+            const item = document.createElement("span");
+
+            const swatch = document.createElement("i");
+
+            swatch.className = `map-swatch ${status}`;
+
+            item.append(
+                swatch,
+                status === "selected"
+                    ? "Selected"
+                    : MAP_STATUS_TEXT[status]
+            );
+
+            legend.append(item);
+
+        });
+
+        board.append(legend);
+
+    }
+
+    return { board, countdowns };
+
+}
+
+
+function renderMap(name) {
+
+    const view = mapViews[name];
+
+    const data = view.data();
+
+    if (!data) {
+
+        showMapMessage(name);
+
+        return;
+
+    }
+
+    const profileName = view.profile();
+
+    const shown = { ...data, rooms: view.rooms(data) };
+
+
+    // Nothing changed: leave the drawing (and the blinking) alone.
+
+    const signature = JSON.stringify([
+        profileName, shown.width, shown.height, shown.corridors, shown.rooms
+    ]);
+
+    if (signature === view.signature) {
+        return;
+    }
+
+    const plan = drawFloorPlan(shown, profileName, view.onRoomClick);
+
+    view.container.classList.add("has-map");
+
+    view.container.replaceChildren(plan.board);
+
+    view.signature = signature;
+
+    view.countdowns = plan.countdowns;
+
+    updateMapSelection(name);
+
+    updateMapCountdowns();
+
+}
+
+
+function renderAllMaps() {
+
+    Object.keys(mapViews).forEach(renderMap);
+
+}
+
+
+/* The selected room is yellow. */
+
+function updateMapSelection(name) {
+
+    const view = mapViews[name];
+
+    const selectedId = view.selectedId();
+
+    view.container.querySelectorAll(".map-room").forEach(group => {
+
+        const isSelected =
+            group.getAttribute("data-room-id") === selectedId;
+
+        group.classList.toggle("selected", isSelected);
+
+        if (group.classList.contains("clickable")) {
+
+            group.setAttribute(
+                "aria-pressed",
+                isSelected ? "true" : "false"
+            );
+
+        }
+
+    });
+
+}
+
+
+function renderUniversityMap() {
+    renderMap("university");
+}
+
+
+function renderMiniMap() {
+    renderMap("reservation");
+}
+
+
+function updateMiniMapSelection() {
+    updateMapSelection("reservation");
+}
+
+
+/* ----- Reservation page ----- */
+
+function miniMapRooms(data) {
+
+    return data.rooms.map(room => ({
+
+        ...room,
+
+        status:
+            miniMapAvailableIds === null
+                ? "unknown"
+                : (miniMapAvailableIds.has(room.id) ? "free" : "reserved"),
+
+        start: null,
+        end: null,
+        freeAt: null
+
+    }));
+
+}
+
+
+function setMiniMapAvailability(roomIds) {
+
+    miniMapAvailableIds = roomIds;
+
+    renderMiniMap();
+
+}
+
+
+/* A click on a room of the mini map selects it in the list. */
+
+function selectRoomFromMap(roomId) {
+
+    const entries =
+        currentResults.filter(entry => entry.room.id === roomId);
+
+    if (entries.length === 0) {
+
+        setMessage(
+            selectionStatus,
+            miniMapAvailableIds && !miniMapAvailableIds.has(roomId)
+                ? `${roomId} is reserved at the requested date and time.`
+                : `${roomId} is not in the list of available rooms ` +
+                  "(check the date, time and filters).",
+            true
+        );
+
+        return;
+
+    }
+
+    // A room can be offered for several free periods:
+    // the selected one stays, otherwise the first.
+
+    const entry =
+        entries.find(item => item.key === selectedResultKey) ||
+        entries[0];
+
+    selectRoom(entry);
+
+    const row = [...roomResults.querySelectorAll(".room-row")]
+        .find(item => item.dataset.key === entry.key);
+
+    if (row) {
+        row.scrollIntoView({ block: "nearest" });
+    }
+
+}
+
+
+/* ----- Lost item and Found item pages ----- */
+
+/* A click on a room of the mini map selects it in the list of rooms. */
+
+function selectReportRoomFromMap(type, roomId) {
+
+    const config = reportConfigs[type];
+
+    const filter = config.roomSearch.value.trim().toLowerCase();
+
+    const room = reportRooms.find(item => item.id === roomId);
+
+    if (!room || !room.id.toLowerCase().includes(filter)) {
+
+        setMessage(
+            config.roomStatus,
+            `${roomId} is not in the list (check the room ID).`,
+            true
+        );
+
+        return;
+
+    }
+
+    selectReportRoom(type, room);
+
+    const row = [...config.roomResults.querySelectorAll(".room-row")]
+        .find(item => item.dataset.roomId === roomId);
+
+    if (row) {
+        row.scrollIntoView({ block: "nearest" });
+    }
+
+}
+
+
+/* ----- My requests page ----- */
+
+function selectedRequestRoomId() {
+
+    const request =
+        myLostRequests.find(item => item.id === selectedRequestId);
+
+    return request ? request.roomId : null;
+
+}
+
+
+/* ----- loading ----- */
+
+// The state of every room: the University Map page.
+
+async function loadMapData() {
+
+    if (!sessionToken) {
+        return;
+    }
+
+    const request = ++universityMapRequest;
+
+    if (!universityMapData) {
+        showMapMessage("university", "Loading map...");
+    }
+
+    try {
+
+        const data = await api("GET", "/api/map");
+
+        if (request !== universityMapRequest || !sessionToken) {
+            return;
+        }
+
+        serverOffset = Date.parse(data.now) - Date.now();
+
+        universityMapData = data;
+
+        renderUniversityMap();
+
+    } catch (error) {
+
+        if (
+            request === universityMapRequest &&
+            error.status !== 401 &&
+            !universityMapData
+        ) {
+            showMapMessage("university", error.message, true);
+        }
+
+    }
+
+}
+
+
+// The floor plan: where the rooms are, and the Lost and Found room.
+// It needs no login and is kept after logging out.
+
+async function loadFloorPlan() {
+
+    if (floorPlanLoading) {
+        return;
+    }
+
+    floorPlanLoading = true;
+
+    try {
+
+        floorPlan = await api("GET", "/api/floor-plan");
+
+        renderAllMaps();
+
+    } catch (error) {
+
+        // The maps keep their text; it is tried again below.
+
+    } finally {
+
+        floorPlanLoading = false;
+
+    }
+
+}
+
+loadFloorPlan();
+
+setInterval(() => {
+
+    if (!floorPlan) {
+        loadFloorPlan();
+    }
+
+}, 5000);
+
+
+// A mini map is redrawn when it is enlarged or made small again
+// (the other click handler of the button has already changed it).
+
+[
+    ["mapExpandButton", "reservation"],
+    ["lostMapExpandButton", "lost"],
+    ["foundMapExpandButton", "found"]
+].forEach(([buttonId, name]) => {
+
+    document.getElementById(buttonId)
+        .addEventListener("click", () => renderMap(name));
+
+});
+
+
+// The countdown runs every second without asking the server.
+
+setInterval(() => {
+
+    if (activePage === universityMapPage) {
+        updateMapCountdowns();
+    }
+
+}, 1000);
+
+
+/* =========================================
+   37. KEEP THE PAGES UP TO DATE
+========================================= */
+
+/*
+   Other users book rooms and the sensor boards report
+   continuously, so the open page is refreshed regularly.
+*/
+
+setInterval(() => {
+
+    if (!sessionToken || isTransitioning) {
+        return;
+    }
+
+    if (activePage === myReservationsPage) {
+        loadMyReservations();
+    }
+
+    if (activePage === myRequestsPage) {
+        loadMyLostRequests();
+    }
+
+    if (activePage === universityMapPage) {
+        loadMapData();
+    }
+
+}, 3000);
+
+
+setInterval(() => {
+
+    if (!sessionToken || isTransitioning) {
+        return;
+    }
+
+    if (activePage === studentPage) {
+        refreshAvailability();
+    }
+
+}, 10000);
+
+
+/* =========================================
+   38. RESET APPLICATION WHEN LOGGING OUT
+========================================= */
+
+function resetApplicationState() {
+
+    // Clear login and reservation forms.
+
+    loginForm.reset();
+
+    studentForm.reset();
+
+
+    // Clear room search.
+
+    roomIdSearch.value = "";
+
+
+    // Clear University Map search.
+
+    universityRoomSearch.value = "";
+
+
+    // Clear selected room and cached server data.
+
+    selectedResultKey = null;
+
+    selectedRoomEntry = null;
+
+    currentResults = [];
+
+    flareRoomTimes = false;
+
+    shownRoomTimes = new Map();
+
+    roomTimeFlares.clear();
+
+    rooms = [];
+
+    roomsDate = null;
+
+    availabilityError = null;
+
+    availabilityRequest++;
+
+    myReservations = [];
+
+    myLostRequests = [];
+
+    universityMapRequest++;
+
+    universityMapData = null;
+
+    miniMapAvailableIds = null;
+
+
+    // Clear messages.
+
+    loginMessage.textContent = "";
+
+    setMessage(selectionStatus, "");
+
+    setMessage(myReservationsMessage, "");
+
+    setMessage(myRequestsMessage, "");
+
+
+    // Reset mini-maps.
+
+    resetMapToggles.forEach(resetMap => {
+        resetMap();
+    });
+
+
+    // Reset results.
+
+    showEmptyResults(
+        "Available rooms will appear here."
+    );
+
+    renderMyReservations();
+
+    renderMyLostRequests();
+
+    renderUniversityMap();
+
+    renderMiniMap();
+
+
+    // Reset date restriction.
+
+    dateInput.min = localDateString(new Date(nowMs()));
+
+
+    // Clear Lost and Found forms and selections.
+
+    Object.keys(reportConfigs).forEach(type => {
+
+        const config = reportConfigs[type];
+
+        config.form.reset();
+
+        config.roomSearch.value = "";
+
+        setMessage(config.message, "");
+
+        setMessage(config.roomStatus, "");
+
+        selectedReportRooms[type] = null;
+
+        renderReportRooms(type);
+
+    });
+
+
+    // End the session.
+
+    sessionToken = null;
+
+    currentUser = null;
+
+}
+
+
+/*
+   Log out: the server forgets the session, and every form
+   and message of the application is cleared.
+*/
+
+function endSession() {
+
+    const token = sessionToken;
+
+    if (token) {
+
+        fetch("/api/logout", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` }
+        }).catch(() => {});
+
+    }
+
+    resetApplicationState();
+
+}
+
+
+function sessionExpired() {
+
+    resetApplicationState();
+
+    loginMessage.textContent =
+        "Your session expired. Please log in again.";
+
+    changePage(loginPage, "back");
+
+}
+
+
+/* =========================================
+   39. LOGOUT
+========================================= */
+
+document.querySelectorAll(".logout-button")
+    .forEach(button => {
+
+        button.addEventListener("click", () => {
+
+            endSession();
+
+            changePage(loginPage, "back");
+
+        });
+
+    });
+</script>
+
+</body>
+</html>

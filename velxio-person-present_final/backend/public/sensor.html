@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sensor monitor</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { background: #121820; color: #f1f5f9; font: 1rem/1.4 system-ui, sans-serif; margin: 0; }
+    main { max-width: 52rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+    h1 { font-size: 1.5rem; }
+    h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
+    .muted { color: #94a3b8; margin: .3rem 0; }
+    .board { background: #1b2430; border-radius: .5rem; padding: 1rem; margin: 1rem 0; }
+    .badge { display: inline-block; padding: .2rem .6rem; border-radius: .3rem; font-weight: 700; background: #334155; margin-right: .4rem; }
+    .badge.running { background: #15803d; } .badge.online { background: #1d4ed8; } .badge.error { background: #b45309; }
+    .row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: .6rem 0; }
+    fieldset { border: 1px solid #334155; border-radius: .4rem; padding: .4rem .8rem; }
+    legend { color: #94a3b8; font-size: .85rem; }
+    label { margin-right: .8rem; }
+    select { font: inherit; background: #0f172a; color: inherit; border: 1px solid #475569; border-radius: .3rem; padding: .25rem .4rem; }
+    .timeline { display: flex; gap: 2px; height: 1.6rem; margin-top: .6rem; }
+    .timeline span { flex: 1 1 0; max-width: .8rem; border-radius: 2px; background: #475569; }
+    .timeline span.yes { background: #22c55e; }
+    a { color: #7dd3fc; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Sensor monitor</h1>
+  <p class="muted">For the person who runs this backend. Boards start and stop by themselves while a room is reserved
+    (<a href="/">booking system</a>); use the override only to test a board without a reservation.
+    This page works only on the computer running the backend.</p>
+  <p id="problem" class="badge error" role="alert" hidden></p>
+  <div id="boards"></div>
+</main>
+<script>
+'use strict';
+
+const boardsElement = document.getElementById('boards');
+const problem = document.getElementById('problem');
+const cards = new Map(); // board id -> { root, parts }
+let timer;
+
+function seconds(ms) {
+  return ms === null ? '-' : `${(ms / 1000).toFixed(1)} s`;
+}
+
+async function api(method, path, body) {
+  const options = { method, cache: 'no-store', headers: {} };
+  if (body !== undefined) {
+    options.headers['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(path, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  return data;
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function createCard(board, rooms) {
+  const root = element('section', 'board');
+  const title = element('h2');
+  const status = element('div', 'row');
+  const measurement = element('p', 'muted');
+  const average = element('p', 'muted');
+
+  const override = element('fieldset');
+  override.append(element('legend', '', 'Override'));
+  for (const [value, text] of [['auto', 'Automatic (reservations)'], ['on', 'Force on'], ['off', 'Force off']]) {
+    const label = element('label');
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = `override-${board.id}`;
+    input.value = value;
+    input.addEventListener('change', () => change({ override: value }));
+    label.append(input, ` ${text}`);
+    override.append(label);
+  }
+
+  const roomLabel = element('label', '', 'Room: ');
+  const roomSelect = document.createElement('select');
+  roomSelect.append(new Option('(none)', ''));
+  for (const id of rooms) roomSelect.append(new Option(id, id));
+  roomSelect.addEventListener('change', () => change({ roomId: roomSelect.value || null }));
+  roomLabel.append(roomSelect);
+
+  const controls = element('div', 'row');
+  controls.append(override, roomLabel);
+  const timeline = element('div', 'timeline');
+  timeline.setAttribute('role', 'img');
+  timeline.setAttribute('aria-label', 'Latest detections, newest on the right');
+  root.append(title, status, measurement, average, controls, timeline, element('p', 'muted', 'Green: person detected. Grey: nobody. Newest on the right.'));
+
+  async function change(patch) {
+    try { await api('PUT', `/api/sensors/${encodeURIComponent(board.id)}`, patch); problem.hidden = true; }
+    catch (error) { show(error.message); }
+    refresh();
+  }
+
+  return { root, title, status, measurement, average, override, roomSelect, timeline };
+}
+
+function show(message) {
+  problem.textContent = message;
+  problem.hidden = false;
+}
+
+async function render(data) {
+  for (const board of data.boards) {
+    let card = cards.get(board.id);
+    if (!card) {
+      card = createCard(board, data.rooms);
+      cards.set(board.id, card);
+      boardsElement.append(card.root);
+    }
+    card.title.textContent = `Board "${board.id}" - ${board.roomId ? `room ${board.roomId}` : 'not in a room'}`;
+    card.status.replaceChildren(
+      element('span', `badge ${board.running ? 'running' : ''}`, board.running ? `RUNNING (run ${board.epoch})` : `STOPPED (run ${board.epoch})`),
+      element('span', `badge ${board.online ? 'online' : ''}`, board.online ? `Online (${seconds(board.lastSeenMsAgo)} ago)` : (board.lastSeenMsAgo === null ? 'Never contacted' : `Silent for ${seconds(board.lastSeenMsAgo)}`)),
+    );
+    const m = board.lastMeasurement;
+    card.measurement.textContent = m
+      ? `Last measurement: step ${m.step}, ${seconds(m.tMs)} after the start: ${m.present ? 'PRESENT' : 'NOT PRESENT'}.`
+      : 'No measurement in this run yet.';
+    card.average.textContent = board.windowSamples
+      ? `Average in the ghost window: ${Math.round(board.windowAverage * 100)}% present (${board.windowSamples} samples).`
+      : 'No samples in the ghost window.';
+    for (const input of card.override.querySelectorAll('input')) input.checked = input.value === board.override;
+    if (document.activeElement !== card.roomSelect) card.roomSelect.value = board.roomId || '';
+
+    try {
+      const detections = await api('GET', `/api/sensors/${encodeURIComponent(board.id)}/detections?limit=100`);
+      card.timeline.replaceChildren(...detections.detections.map((d) => {
+        const cell = document.createElement('span');
+        cell.className = d.value ? 'yes' : 'no';
+        cell.title = `${new Date(d.at).toLocaleTimeString()}: ${d.value ? 'present' : 'nobody'}`;
+        return cell;
+      }));
+    } catch { /* the next refresh tries again */ }
+  }
+}
+
+async function refresh() {
+  clearTimeout(timer);
+  try {
+    await render(await api('GET', '/api/sensors'));
+    problem.hidden = true;
+  } catch (error) {
+    show(`Cannot read the sensors: ${error.message}`);
+  } finally {
+    timer = setTimeout(refresh, 1000);
+  }
+}
+
+refresh();
+</script>
+</body>
+</html>

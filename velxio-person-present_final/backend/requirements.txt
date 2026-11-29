@@ -1,0 +1,4 @@
+# The backend uses only the Python standard library (Python 3.9 or newer): nothing to install.
+#
+# Only for a future PostgreSQL storage (see ../README.md, "Moving to PostgreSQL"):
+# psycopg[binary]>=3.1
